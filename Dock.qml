@@ -14,7 +14,7 @@ PanelWindow {
     visible: !ConfigService.forceHidden
 
     // Wayland Layer Shell configuration
-    WlrLayershell.namespace: "qs-dock"
+    WlrLayershell.namespace: ConfigService.layerNamespace
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
 
     // Fullscreen, solo gamescope/Proton & layer priority
@@ -560,18 +560,26 @@ PanelWindow {
 
     readonly property bool menuOpen: contextMenu.isOpen
 
+    // Anchor to the resting slot, even while the magnification wave is receding.
+    function menuOffset(key) {
+        if (!key) return 0;
+        let x = -restContentWidth / 2;
+        for (let i = 0; i < dockModel.count; i++) {
+            const row = dockModel.get(i);
+            if (row.key === key) return x + slotPitch / 2;
+            x += row.itemType === "separator" ? sepWidth : slotPitch;
+        }
+        return 0;
+    }
+
     function openContextMenuForIndex(idx) {
-        if (idx < 0 || idx >= dockModel.count) {
-            contextMenu.openForDock(dockPill);
-            return;
-        }
-        const row = dockModel.get(idx);
-        const del = iconRepeater.itemAt(idx);
-        if (row && del && row.itemType !== "separator") {
-            contextMenu.openForItem(row.key, del);
-        } else {
-            contextMenu.openForDock(dockPill);
-        }
+        if (suppressEdgeAccess) return;
+        downloadsPopup.close();
+        const row = idx >= 0 && idx < dockModel.count ? dockModel.get(idx) : null;
+        if (row && row.itemType !== "separator")
+            contextMenu.openForItem(row.key);
+        else
+            contextMenu.openForDock();
     }
 
     function closeContextMenu() {
@@ -580,15 +588,9 @@ PanelWindow {
     }
 
     function openDownloadsPopup() {
-        for (let i = 0; i < dockModel.count; i++) {
-            const row = dockModel.get(i);
-            if (row && row.itemType === "downloads") {
-                const del = iconRepeater.itemAt(i);
-                downloadsPopup.toggleFor(del || dockPill);
-                return;
-            }
-        }
-        downloadsPopup.toggleFor(dockPill);
+        if (suppressEdgeAccess) return;
+        contextMenu.close();
+        downloadsPopup.toggle();
     }
 
     function updateHoverFromStageX(xInStage) {
@@ -908,8 +910,8 @@ PanelWindow {
                     height: tooltipText.implicitHeight + 10
                     radius: 8
                     color: ThemeService.tooltipBg
-                    border.width: 1
-                    border.color: ThemeService.tooltipBorder
+                    border.width: ConfigService.borderWidth
+                    border.color: ThemeService.dockBorder
                     clip: true
 
                     Behavior on width {
@@ -928,7 +930,7 @@ PanelWindow {
                         textFormat: Text.PlainText
                         color: ThemeService.textPrimary
                         font.family: ThemeService.fontFamily
-                        font.pixelSize: 12
+                        font.pixelSize: ThemeService.smallFontSize
                         font.weight: Font.Medium
                     }
                 }
@@ -943,8 +945,8 @@ PanelWindow {
                     rotation: 45
                     radius: 1.5
                     color: ThemeService.tooltipBg
-                    border.width: 1
-                    border.color: ThemeService.tooltipBorder
+                    border.width: ConfigService.borderWidth
+                    border.color: ThemeService.dockBorder
                     z: -1
                 }
             }
@@ -1014,7 +1016,7 @@ PanelWindow {
                 MouseArea {
                     anchors.fill: parent
                     acceptedButtons: Qt.RightButton
-                    onClicked: contextMenu.openForDock(dockPill)
+                    onClicked: dockWindow.openContextMenuForIndex(-1)
                 }
             }
 
@@ -1101,8 +1103,7 @@ PanelWindow {
                                 const it = AppService.itemByKey(k);
                                 if (!it) return;
                                 if (it.type === "downloads") {
-                                    contextMenu.close();
-                                    downloadsPopup.toggleFor(this);
+                                    dockWindow.openDownloadsPopup();
                                 } else if (it.type === "trash") {
                                     contextMenu.close();
                                     downloadsPopup.close();
@@ -1126,13 +1127,7 @@ PanelWindow {
                                 }
                             }
 
-                            onRightClicked: (k, targetItem) => {
-                                downloadsPopup.close();
-                                const it = AppService.itemByKey(k);
-                                if (it && it.type === "downloads") AppService.refreshDownloads();
-                                if (it && it.type === "trash") AppService.refreshTrash();
-                                contextMenu.openForItem(k, targetItem);
-                            }
+                            onRightClicked: dockWindow.openContextMenuForIndex(index)
 
                             onPressStateChanged: p => dockWindow.pointerLocked = p
 
@@ -1152,11 +1147,11 @@ PanelWindow {
                     spacing: 8
 
                     Text {
-                        text: "Dock пуст — ПКМ для настроек"
+                        text: "Dock пуст"
                         textFormat: Text.PlainText
                         color: ThemeService.textSecondary
                         font.family: ThemeService.fontFamily
-                        font.pixelSize: 12
+                        font.pixelSize: ThemeService.smallFontSize
                     }
                 }
             }
@@ -1175,14 +1170,6 @@ PanelWindow {
     DockContextMenu {
         id: contextMenu
         dockWindow: dockWindow
-        onOpenSettingsRequested: {
-            ConfigService.settingsStartInPicker = false;
-            Qt.callLater(() => { ConfigService.settingsOpen = true; });
-        }
-        onAddAppRequested: {
-            ConfigService.settingsStartInPicker = true;
-            Qt.callLater(() => { ConfigService.settingsOpen = true; });
-        }
     }
 
     DownloadsPopup {

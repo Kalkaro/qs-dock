@@ -14,21 +14,30 @@ Singleton {
         return base + "/wal/colors.json";
     }
 
-    // Pywal status
-    property bool pywalAvailable: false
-    property string wallpaperPath: ""
-    property string wallpaperName: ""
+    property var paletteColors: ({})
+    property var wal: null
+    readonly property bool pywalAvailable: wal !== null
+    readonly property bool usePywal: pywalAvailable && (ConfigService.themeMode === "pywal"
+        || (ConfigService.themeMode === "auto" && Object.keys(paletteColors).length === 0))
 
-    // Raw fallback / loaded Pywal colors
-    property color walBackground: "#161821"
-    property color walForeground: "#eef1f8"
-    property color walColor1: "#f7768e"
-    property color walColor2: "#9ece6a"
-    property color walColor3: "#e0af68"
-    property color walColor4: "#7aa2f7"
-    property color walColor5: "#bb9af7"
-    property color walColor6: "#7dcfff"
-    property color walColor8: "#565f89"
+    function hexColor(value) {
+        return typeof value === "string" && /^#?[0-9a-f]{6}$/i.test(value.trim())
+            ? "#" + value.trim().replace(/^#/, "") : "";
+    }
+
+    function base16(source) {
+        const colors = {};
+        for (let i = 0; i < 16; ++i) {
+            const key = "base0" + i.toString(16).toUpperCase();
+            const value = hexColor(source[key] || source[key.toLowerCase()]);
+            if (value)
+                colors[key] = value;
+        }
+        return colors;
+    }
+
+    readonly property var colors: Object.assign({},
+        ConfigService.themeMode === "auto" ? paletteColors : {}, base16(ConfigService.colors))
 
     // -------------------------------------------------------------------------
     // Color math & WCAG readability helpers
@@ -98,31 +107,27 @@ Singleton {
     }
 
     // -------------------------------------------------------------------------
-    // Active base colors (Pywal vs Custom)
+    // Explicit Base16 colors take precedence in every mode.
     // -------------------------------------------------------------------------
-    readonly property bool usePywal: ConfigService.themeMode === "pywal" && root.pywalAvailable
-
-    readonly property color rawBg: usePywal
-        ? root.walBackground
-        : safeColor(ConfigService.customBackground, "#161821")
-
+    readonly property color rawBg: colors.base00 || (usePywal
+        ? safeColor(wal.special.background, "#161821")
+        : safeColor(ConfigService.values.customBackground, "#161821"))
     readonly property color rawFg: usePywal
-        ? root.walForeground
-        : safeColor(ConfigService.customForeground, "#eef1f8")
-
-    readonly property color rawAccent: usePywal
-        ? (contrastRatio(root.walColor5, rawBg) >= contrastRatio(root.walColor4, rawBg)
-            ? root.walColor5
-            : root.walColor4)
-        : safeColor(ConfigService.customAccent, "#7aa2f7")
-
-    readonly property color rawBorderBase: usePywal
-        ? (isLightPalette ? Qt.color("#14161c") : root.walColor6)
-        : safeColor(ConfigService.customBorder, "#ffffff")
-
+        ? safeColor(wal.special.foreground, "#eef1f8")
+        : safeColor(ConfigService.values.customForeground, "#eef1f8")
+    readonly property color rawAccent: {
+        if (!usePywal)
+            return safeColor(ConfigService.values.customAccent, "#7aa2f7");
+        const blue = safeColor(wal.colors.color4, "#7aa2f7");
+        const purple = safeColor(wal.colors.color5, "#bb9af7");
+        return contrastRatio(purple, rawBg) >= contrastRatio(blue, rawBg) ? purple : blue;
+    }
+    readonly property color rawBorderBase: hexColor(ConfigService.values.borderColor) || colors.base05 || (usePywal
+        ? (isLightPalette ? Qt.color("#14161c") : safeColor(wal.colors.color6, "#7dcfff"))
+        : safeColor(ConfigService.values.customBorder, textPrimary))
     readonly property color rawDanger: usePywal
-        ? root.walColor1
-        : safeColor(ConfigService.customDanger, "#f7768e")
+        ? safeColor(wal.colors.color1, "#f7768e")
+        : safeColor(ConfigService.values.customDanger, "#f7768e")
 
     readonly property bool isLightPalette: luminance(rawBg) > 0.42
 
@@ -134,7 +139,7 @@ Singleton {
     property color dockBg: withAlpha(rawBg, ConfigService.backgroundOpacity)
     Behavior on dockBg { ColorAnimation { duration: root.transitionMs; easing.type: Easing.InOutCubic } }
 
-    property color dockBorder: withAlpha(rawBorderBase, isLightPalette ? 0.22 : 0.20)
+    property color dockBorder: withAlpha(rawBorderBase, ConfigService.borderOpacity)
     Behavior on dockBorder { ColorAnimation { duration: root.transitionMs; easing.type: Easing.InOutCubic } }
 
     property color dockHighlightTop: isLightPalette
@@ -142,39 +147,23 @@ Singleton {
         : withAlpha(Qt.color("#ffffff"), 0.14)
     Behavior on dockHighlightTop { ColorAnimation { duration: root.transitionMs; easing.type: Easing.InOutCubic } }
 
-    property color dockShadow: isLightPalette
-        ? withAlpha(Qt.color("#000000"), 0.18)
-        : withAlpha(Qt.color("#000000"), 0.42)
-    Behavior on dockShadow { ColorAnimation { duration: root.transitionMs; easing.type: Easing.InOutCubic } }
-
     property color divider: withAlpha(textPrimary, isLightPalette ? 0.20 : 0.18)
     Behavior on divider { ColorAnimation { duration: root.transitionMs; easing.type: Easing.InOutCubic } }
 
-    property color textPrimary: ensureReadable(rawFg, rawBg, "#f4f6fa", "#14161d")
+    property color textPrimary: colors.base05 || ensureReadable(rawFg, rawBg, "#f4f6fa", "#14161d")
     Behavior on textPrimary { ColorAnimation { duration: root.transitionMs; easing.type: Easing.InOutCubic } }
 
-    property color textSecondary: withAlpha(textPrimary, 0.72)
+    property color textSecondary: colors.base04 || withAlpha(textPrimary, 0.72)
     Behavior on textSecondary { ColorAnimation { duration: root.transitionMs; easing.type: Easing.InOutCubic } }
 
-    property color textMuted: withAlpha(textPrimary, 0.46)
+    property color textMuted: colors.base04 || withAlpha(textPrimary, 0.46)
     Behavior on textMuted { ColorAnimation { duration: root.transitionMs; easing.type: Easing.InOutCubic } }
 
-    property color accent: ensureAccent(rawAccent, rawBg)
+    property color accent: colors.base0D || ensureAccent(rawAccent, rawBg)
     Behavior on accent { ColorAnimation { duration: root.transitionMs; easing.type: Easing.InOutCubic } }
 
-    property color accentSoft: withAlpha(accent, isLightPalette ? 0.18 : 0.22)
-    Behavior on accentSoft { ColorAnimation { duration: root.transitionMs; easing.type: Easing.InOutCubic } }
-
-    property color accentText: contrastRatio(Qt.color("#ffffff"), accent) >= contrastRatio(Qt.color("#111318"), accent)
-        ? Qt.color("#ffffff")
-        : Qt.color("#111318")
-    Behavior on accentText { ColorAnimation { duration: root.transitionMs; easing.type: Easing.InOutCubic } }
-
-    property color danger: ensureAccent(rawDanger, rawBg)
+    property color danger: colors.base08 || ensureAccent(rawDanger, rawBg)
     Behavior on danger { ColorAnimation { duration: root.transitionMs; easing.type: Easing.InOutCubic } }
-
-    property color dangerSoft: withAlpha(danger, 0.18)
-    Behavior on dangerSoft { ColorAnimation { duration: root.transitionMs; easing.type: Easing.InOutCubic } }
 
     // Running indicators
     property color indicatorActive: accent
@@ -190,98 +179,40 @@ Singleton {
     )
     Behavior on tooltipBg { ColorAnimation { duration: root.transitionMs; easing.type: Easing.InOutCubic } }
 
-    property color tooltipBorder: withAlpha(rawBorderBase, isLightPalette ? 0.18 : 0.22)
-    Behavior on tooltipBorder { ColorAnimation { duration: root.transitionMs; easing.type: Easing.InOutCubic } }
-
-    // Context menu surface
-    property color menuBg: withAlpha(
-        isLightPalette ? mix(rawBg, Qt.color("#ffffff"), 0.22) : mix(rawBg, Qt.color("#0b0c10"), 0.12),
-        0.93
-    )
-    Behavior on menuBg { ColorAnimation { duration: root.transitionMs; easing.type: Easing.InOutCubic } }
-
-    property color menuBorder: withAlpha(rawBorderBase, isLightPalette ? 0.20 : 0.24)
-    Behavior on menuBorder { ColorAnimation { duration: root.transitionMs; easing.type: Easing.InOutCubic } }
-
-    property color menuHover: withAlpha(accent, isLightPalette ? 0.16 : 0.22)
+    property color menuHover: colors.base02
+        ? withAlpha(Qt.color(colors.base02), 0.28)
+        : withAlpha(textPrimary, isLightPalette ? 0.09 : 0.13)
     Behavior on menuHover { ColorAnimation { duration: root.transitionMs; easing.type: Easing.InOutCubic } }
-
-    // Settings window surfaces
-    property color settingsBg: isLightPalette
-        ? mix(rawBg, Qt.color("#f6f7fb"), 0.35)
-        : mix(rawBg, Qt.color("#0d0f14"), 0.28)
-    Behavior on settingsBg { ColorAnimation { duration: root.transitionMs; easing.type: Easing.InOutCubic } }
-
-    property color settingsSidebarBg: isLightPalette
-        ? mix(settingsBg, Qt.color("#e4e7f0"), 0.45)
-        : mix(settingsBg, Qt.color("#000000"), 0.22)
-    Behavior on settingsSidebarBg { ColorAnimation { duration: root.transitionMs; easing.type: Easing.InOutCubic } }
-
-    property color settingsCardBg: isLightPalette
-        ? withAlpha(Qt.color("#ffffff"), 0.72)
-        : withAlpha(mix(rawBg, Qt.color("#ffffff"), 0.08), 0.75)
-    Behavior on settingsCardBg { ColorAnimation { duration: root.transitionMs; easing.type: Easing.InOutCubic } }
-
-    property color settingsCardBorder: withAlpha(textPrimary, isLightPalette ? 0.10 : 0.11)
-    Behavior on settingsCardBorder { ColorAnimation { duration: root.transitionMs; easing.type: Easing.InOutCubic } }
-
-    property color controlBg: withAlpha(textPrimary, isLightPalette ? 0.08 : 0.09)
-    Behavior on controlBg { ColorAnimation { duration: root.transitionMs; easing.type: Easing.InOutCubic } }
-
-    property color controlHover: withAlpha(textPrimary, isLightPalette ? 0.14 : 0.15)
-    Behavior on controlHover { ColorAnimation { duration: root.transitionMs; easing.type: Easing.InOutCubic } }
 
     property color fallbackTileBg: withAlpha(textPrimary, isLightPalette ? 0.12 : 0.14)
     Behavior on fallbackTileBg { ColorAnimation { duration: root.transitionMs; easing.type: Easing.InOutCubic } }
 
-    // Typography
-    readonly property string fontFamily: "Inter"
+    readonly property string fontFamily: ConfigService.fontFamily
+    readonly property int fontSize: ConfigService.fontSize
+    readonly property int smallFontSize: Math.max(8, fontSize - 2)
 
-    // -------------------------------------------------------------------------
-    // Pywal JSON loader & live watcher
-    // -------------------------------------------------------------------------
-    function parseWalJson(raw) {
-        if (!raw || raw.trim().length === 0)
-            return;
-        try {
-            const parsed = JSON.parse(raw);
-            const sp = parsed.special || {};
-            const col = parsed.colors || {};
-            if (sp.background) root.walBackground = safeColor(sp.background, "#161821");
-            if (sp.foreground) root.walForeground = safeColor(sp.foreground, "#eef1f8");
-            if (col.color1) root.walColor1 = safeColor(col.color1, "#f7768e");
-            if (col.color2) root.walColor2 = safeColor(col.color2, "#9ece6a");
-            if (col.color3) root.walColor3 = safeColor(col.color3, "#e0af68");
-            if (col.color4) root.walColor4 = safeColor(col.color4, "#7aa2f7");
-            if (col.color5) root.walColor5 = safeColor(col.color5, "#bb9af7");
-            if (col.color6) root.walColor6 = safeColor(col.color6, "#7dcfff");
-            if (col.color8) root.walColor8 = safeColor(col.color8, "#565f89");
-
-            if (typeof parsed.wallpaper === "string") {
-                root.wallpaperPath = parsed.wallpaper;
-                const parts = parsed.wallpaper.split("/");
-                root.wallpaperName = parts.length > 0 ? parts[parts.length - 1] : "";
-            }
-            root.pywalAvailable = true;
-        } catch (e) {
-            // Ignore partial writes while pywal is rewriting colors.json
-        }
-    }
-
-    function reloadPywal() {
+    function reloadTheme() {
+        ConfigService.reload();
+        paletteFile.reload();
         walFile.reload();
     }
 
-    // Brief retry in case pywal replaces the file atomically (unlink + rename)
-    Timer {
-        id: walRetryTimer
-        interval: 120
-        repeat: false
-        onTriggered: {
-            const p = root.walPath;
-            walFile.path = "";
-            walFile.path = p;
+    FileView {
+        id: paletteFile
+        path: ConfigService.palette
+        preload: true
+        watchChanges: true
+        printErrors: false
+        onPathChanged: root.paletteColors = ({})
+        onLoaded: {
+            try {
+                root.paletteColors = root.base16(JSON.parse(text()));
+            } catch (error) {
+                // Keep the last complete palette during a partial write.
+            }
         }
+        onLoadFailed: root.paletteColors = ({})
+        onFileChanged: reload()
     }
 
     FileView {
@@ -290,15 +221,16 @@ Singleton {
         preload: true
         watchChanges: true
         printErrors: false
-
-        onLoaded: root.parseWalJson(walFile.text())
-        onFileChanged: {
-            walFile.reload();
-            // Re-arm watch in case pywal replaced the inode atomically
-            walRetryTimer.restart();
+        onLoaded: {
+            try {
+                const parsed = JSON.parse(text());
+                if (parsed.special && parsed.colors)
+                    root.wal = parsed;
+            } catch (error) {
+                // Pywal may still be writing the file.
+            }
         }
-        onLoadFailed: error => {
-            root.pywalAvailable = false;
-        }
+        onLoadFailed: root.wal = null
+        onFileChanged: reload()
     }
 }

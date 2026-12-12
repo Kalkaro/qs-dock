@@ -6,5 +6,7 @@ Dock 1.0 Dock.qml
 DockIcon 1.0 DockIcon.qml
 DockContextMenu 1.0 DockContextMenu.qml
 DownloadsPopup 1.0 DownloadsPopup.qml
-Settings 1.0 Settings.qml
-AppPicker 1.0 AppPicker.qml
+DockPopup 1.0 DockPopup.qml
+MenuGlyph 1.0 MenuGlyph.qml
+MenuAction 1.0 MenuAction.qml
+MenuDivider 1.0 MenuDivider.qml

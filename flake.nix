@@ -43,6 +43,9 @@
       };
     });
 
+    checks = forAllSystems (pkgs: import ./nix/checks.nix {inherit self pkgs;});
+
+    homeModules = self.homeManagerModules;
     homeManagerModules = {
       default = import ./nix/hm-module.nix self;
       qs-dock = self.homeManagerModules.default;

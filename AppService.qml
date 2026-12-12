@@ -106,17 +106,6 @@ Singleton {
         return base.toLowerCase();
     }
 
-    function detectSource(entry) {
-        if (!entry) return "XDG";
-        const execStr = String(entry.execString || "");
-        const idStr = String(entry.id || "");
-        if (execStr.indexOf("flatpak") >= 0 || idStr.indexOf("flatpak") >= 0)
-            return "Flatpak";
-        if (execStr.indexOf("/nix/store/") >= 0)
-            return "Nix";
-        return "XDG";
-    }
-
     function iconSourceFor(iconName) {
         if (!iconName || String(iconName).trim().length === 0)
             return "";
@@ -197,19 +186,8 @@ Singleton {
                 webApps.push({ token: webTok, entry: entry });
             }
 
-            if (!entry.noDisplay) {
-                visibleApps.push({
-                    id: String(entry.id),
-                    name: String(entry.name || entry.id),
-                    genericName: String(entry.genericName || ""),
-                    comment: String(entry.comment || ""),
-                    icon: String(entry.icon || ""),
-                    categories: entry.categories ? Array.from(entry.categories) : [],
-                    keywords: entry.keywords ? Array.from(entry.keywords) : [],
-                    source: detectSource(entry),
-                    entry: entry
-                });
-            }
+            if (!entry.noDisplay)
+                visibleApps.push({ id: String(entry.id), name: String(entry.name || entry.id) });
         }
 
         visibleApps.sort((a, b) => a.name.localeCompare(b.name));
@@ -497,11 +475,6 @@ Singleton {
         for (let i = 0; i < allWindows.length; i++) {
             const win = allWindows[i];
             if (!win) continue;
-            // Skip our own dock/settings windows
-            const lc = win.winClass.toLowerCase();
-            if (lc === "org.quickshell" && win.title.indexOf("QS Dock") >= 0)
-                continue;
-
             let bucketKey = "";
             let matchedDesktop = null;
 
@@ -942,9 +915,6 @@ Singleton {
             const info = wins[i];
             if (!info || !info.visible || info.hidden) continue;
             if (info.monitorId !== monId) continue;
-            // Ignore our own QS Dock Settings window
-            if (info.winClass.toLowerCase() === "org.quickshell" && info.title.indexOf("QS Dock") >= 0)
-                continue;
             const onActiveWs = info.workspaceId === activeWsId;
             const onOpenSpecial = specialName.length > 0 && info.workspaceName === specialName;
             if (!onActiveWs && !onOpenSpecial) continue;
@@ -975,9 +945,6 @@ Singleton {
             const info = wins[i];
             if (!info || info.hidden) continue;
             if (info.monitorId !== monId) continue;
-            // Ignore our own QS Dock Settings window
-            if (info.winClass.toLowerCase() === "org.quickshell" && info.title.indexOf("QS Dock") >= 0)
-                continue;
             const onActiveWs = info.workspaceId === activeWsId;
             const onOpenSpecial = specialName.length > 0 && info.workspaceName === specialName;
             if (onActiveWs || onOpenSpecial)
@@ -1278,6 +1245,9 @@ Singleton {
         function onLoadedChanged() {
             root.maybePopulateDefaultPins();
             root.rebuildDockModel();
+        }
+        function onNeedsDefaultPinsChanged() {
+            root.maybePopulateDefaultPins();
         }
         function onPinnedAppsChanged() {
             root.rebuildDockModel();
