@@ -54,18 +54,14 @@ Usage: qs-dock [OPTION]
 
 Options:
   (no args)        Start QS Dock (single instance via --no-duplicate)
-  --settings       Toggle the graphical Settings window
   --toggle         Toggle Dock visibility
   --show           Show Dock
   --hide           Hide Dock
-  --reload-theme   Reload Pywal color palette immediately
+  --reload-theme   Reload config.json and color palettes
   --status         Print live Dock status as JSON
   --help, -h       Show this help message
 EOF
           exit 0
-          ;;
-        --settings)
-          exec qs --path "$QML_PATH" ipc call dock toggleSettings
           ;;
         --toggle)
           exec qs --path "$QML_PATH" ipc call dock toggleDock

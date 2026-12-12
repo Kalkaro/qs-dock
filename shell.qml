@@ -52,17 +52,8 @@ ShellRoot {
         }
     }
 
-    // Settings window loaded lazily on demand (zero idle RAM/GPU)
-    LazyLoader {
-        active: ConfigService.settingsOpen
-
-        Settings {
-            onClosedByUser: ConfigService.settingsOpen = false
-        }
-    }
-
     // IPC interface for CLI, keybindings, and external control:
-    //   qs -p . ipc call dock toggleDock|showDock|hideDock|toggleSettings|reloadTheme|status
+    //   qs -p . ipc call dock toggleDock|showDock|hideDock|reloadTheme|status
     IpcHandler {
         target: "dock"
 
@@ -76,10 +67,6 @@ ShellRoot {
 
         function hideDock(): void {
             ConfigService.forceHidden = true;
-        }
-
-        function toggleSettings(): void {
-            ConfigService.settingsOpen = !ConfigService.settingsOpen;
         }
 
         function openMenu(index: int): void {
@@ -106,7 +93,7 @@ ShellRoot {
         }
 
         function reloadTheme(): void {
-            ThemeService.reloadPywal();
+            ThemeService.reloadTheme();
         }
 
         function status(): string {
@@ -118,7 +105,7 @@ ShellRoot {
                 menuOpen: d0 ? d0.menuOpen : false,
                 pointerActive: d0 ? d0.pointerActive : false,
                 hoveredName: d0 ? d0.hoveredName : "",
-                settingsOpen: ConfigService.settingsOpen,
+                pinsManaged: ConfigService.pinsManaged,
                 themeMode: ConfigService.themeMode,
                 pywalAvailable: ThemeService.pywalAvailable,
                 autoHide: ConfigService.autoHide,

@@ -1,237 +1,132 @@
-# QS Dock — macOS-style Dock for Hyprland (Quickshell + QML)
+# QS Dock
 
-A sleek, hardware-accelerated macOS-inspired dock for **Hyprland (Wayland)** built with **Quickshell 0.3+ / Qt 6 / QML**. Features live **Pywal** theming, 240 FPS Apple-style magnification physics, iOS-style context menus, a macOS Downloads stack & Trash section, Drag & Drop reordering, and a full graphical Settings window.
+A macOS-style dock for Hyprland, written in Quickshell and Qt Quick. It supports magnification, launch animations, running indicators, window switching, a Downloads stack and Trash. Configure it through Home Manager or JSON. There is no settings window.
 
-Supports both **Hyprland 0.55+ (Lua)** and classic `hyprland.conf`.
+## Home Manager
 
----
+Add the input to your flake.
 
-## Screenshot
+```nix
+inputs.qs-dock = {
+  url = "github:Kalkaro/qs-dock";
+  inputs.nixpkgs.follows = "nixpkgs";
+};
+```
 
-![QS Dock Settings](assets/settings.png)
+Import the module in your Home Manager configuration. Both `homeModules.default` and `homeManagerModules.default` work.
 
----
+```nix
+imports = [ inputs.qs-dock.homeModules.default ];
 
-## Features
+programs.qs-dock = {
+  enable = true;
+  opacity = 0.8;
+  cornerRadius = 16;
+  borderColor = "#cdd6f4";
+  borderOpacity = 0.2;
+  colors.base0D = "#89b4fa";
+  iconSize = 48;
+  pinnedApps = [ "zen-beta" "kitty" "org.gnome.Nautilus" ];
+};
+```
 
-- **macOS / iOS Visual Language**: Floating frosted-glass pill centered at the bottom edge of the screen with native Hyprland layer blur (`qs-dock` and `qs-dock-menu`), dual glass border, top specular highlight, and dynamic pill sizing.
-- **Apple-Inspired 240 FPS Animation Physics**:
-  - Cosine magnification wave with synchronized neighbor parting ("Parting Wave") — zero per-frame allocations and zero Wayland input-mask churn.
-  - Smooth CoreAnimation `cubic-bezier` slide-in/out transitions.
-  - Elastic gravity-based launch bounce with press anticipation.
-  - Smooth Drag & Drop reordering for pinned apps.
-- **macOS-Style Downloads Stack & Trash**:
-  - Recent files from `~/Downloads` in a floating iOS-style popover with image & SVG thumbnails, file sizes, timestamps, and one-click open.
-  - Live Trash indicator (`user-trash` / `user-trash-full`) with right-click *Empty Trash* action.
-- **iOS `UIContextMenu`-Style Context Menus**:
-  - Crisp SF-style vector icons, grouped sections, open window list with focus & individual close buttons, *New Window*, *Pin / Unpin*, *Close*, *Add Application*, and *Dock Settings*.
-- **Smart Workspace Visibility**:
-  - Always visible on empty workspaces and auto-hides when windows are open (`hideWhenOccupied`), plus classic auto-hide, window-overlap Intellihide, and configurable fullscreen behavior.
-- **Live Pywal Integration**:
-  - Watches `~/.cache/wal/colors.json` and smoothly transitions colors without restarting.
-  - Automatic WCAG contrast calculation for legibility on both dark and light wallpapers.
-  - Original application icons are never tinted.
-  - Built-in fallback palette plus a Custom Palette mode with 6 presets.
-- **Native Hyprland & XDG Integration**:
-  - App discovery via Quickshell's `DesktopEntries` API (Nix, Flatpak, XDG, Steam games, and Web Apps / PWAs).
-  - Compatible with Hyprland 0.55+ Lua and classic `hyprland.conf`.
-  - Precise Wayland input mask (`Region`) so transparent areas around the dock never intercept clicks.
-- **Graphical Settings Window** (*Apps*, *Appearance*, *Behavior* tabs): all changes apply live and are atomically persisted to `$XDG_CONFIG_HOME/qs-dock/config.json`.
+To share an existing `aial` theme, use the same options directly in a Home Manager module that receives `config`.
 
----
+```nix
+programs.qs-dock = {
+  enable = true;
+  inherit (config.programs.aial) opacity borderOpacity cornerRadius colors palette;
+  font = { inherit (config.programs.aial.font) family size packages; };
+};
+```
 
-## Project Structure
+Home Manager writes `$XDG_CONFIG_HOME/qs-dock/config.json` (normally `~/.config/qs-dock/config.json`). The dock only reads this file. **Before the first switch**, back up any existing unmanaged file at that path. To keep an old pin order, copy its desktop IDs into `pinnedApps`. If you previously created a user service manually, move that unit aside before enabling the Home Manager service.
 
-| File | Description |
+The service starts with `hyprland-session.target` by default. Set `autostart = false;` or `service.enable = false;` if you start the dock yourself.
+
+## Colors and appearance
+
+The dock, app menu and Downloads popup share the background, border and font. Colors accept six hex digits with or without a leading `#`.
+
+| Option | Default | Effect |
+| --- | --- | --- |
+| `opacity` | `0.8` | Background alpha from 0 to 1. Icons and text keep their opacity. |
+| `borderColor` | `null` | Override the palette border independently of text. |
+| `borderOpacity` | `0.2` | Border alpha from 0 to 1. Zero also hides the glass rim. |
+| `borderWidth` | `1` | Border width in pixels, from 0 to 4. |
+| `cornerRadius` | `22` | Corner radius in pixels, from 0 to 40. |
+| `font.family`, `font.size` | Inter, 15 px | Menu text and tooltip typography. Install extra fonts with `font.packages`. |
+| `namespace` | `"qs-dock"` | Wayland layer name. Menus append `-menu`. |
+
+The default `themeMode = "auto"` watches `$XDG_CONFIG_HOME/stylix/palette.json`. Set `palette` to another Base16 JSON path to watch it instead. Without a palette, the dock falls back to `$XDG_CACHE_HOME/wal/colors.json` and then built-in colors. Choose `"pywal"` to skip the Base16 file or `"custom"` to skip both files.
+
+Set `stylix.enable = true;` under `programs.qs-dock` to take colors from the Stylix Home Manager module at evaluation time. Individual `colors` overrides always win. The module accepts `base00` through `base0F`. The dock uses the following roles.
+
+| Color | Role |
 | --- | --- |
-| `shell.qml` | Entry point (`ShellRoot`), monitor `Variants`, lazy `Settings` loader, `IpcHandler` |
-| `Dock.qml` | Floating dock bar (`PanelWindow`, `WlrLayershell`), input mask, auto-/smart-hide, Drag & Drop, tooltip |
-| `DockIcon.qml` | App icon delegate, cosine magnification wave, launch bounce, running indicators, pointer handling |
-| `DockContextMenu.qml` | iOS `UIContextMenu`-style context menu (`PanelWindow` + `HyprlandFocusGrab`) |
-| `DownloadsPopup.qml` | Recent `~/Downloads` popover stack with image & SVG thumbnails |
-| `Settings.qml` | macOS System Settings-style graphical configuration window (`FloatingWindow`) |
-| `AppPicker.qml` | Searchable installed-apps picker (Nix, Flatpak, XDG) with category filters |
-| `AppService.qml` | Singleton service: `DesktopEntries` indexing, event-driven Hyprland window sync, overlap detection |
-| `ThemeService.qml` | Singleton service: live Pywal file watcher, WCAG contrast adaptation, smooth color transitions |
-| `ConfigService.qml` | Singleton service: XDG JSON persistence and systemd autostart management |
-| `flake.nix`, `nix/` | Nix package wrapper, `nix run`, `devShell`, Home Manager & NixOS modules |
+| `base00` | Background |
+| `base02` | Menu hover |
+| `base04` | Secondary labels |
+| `base05` | Text and default border |
+| `base08` | Urgent indicators and destructive actions |
+| `base0D` | Active indicator and accents |
 
----
+## Apps and behavior
 
-## Quick Start
+Leave `pinnedApps` unset to pin or unpin apps from their context menus and drag to reorder. The dock stores these changes in `$XDG_STATE_HOME/qs-dock/pins.json` (normally `~/.local/state/qs-dock/pins.json`). A declared list fixes the order and disables those controls. Use `[]` for no pins. Custom launchers can appear alongside desktop IDs.
 
-### Option 1 — via `nix run` (recommended)
-
-Directly from GitHub:
-
-```bash
-nix run github:ilqqy/qs-dock
+```nix
+programs.qs-dock.pinnedApps = [
+  "kitty"
+  { id = "files"; name = "Files"; exec = "xdg-open ~"; icon = "folder"; }
+];
 ```
 
-Or from a local checkout:
+- Choose which items appear with `showOnlyPinned`, `showRunningUnpinned`, `showSeparator`, `showDownloads` and `showTrash`.
+- Adjust layout with `iconSize`, `iconSpacing` and `bottomMargin`. Tune motion with `magnificationScale`, `magnificationRadius` and `animationSpeed`.
+- Toggle individual effects with `enableMagnification`, `enableLaunchBounce`, `enableTooltips`, `enableRunningIndicators` and `enableGlassHighlight`.
+- The dock hides on occupied workspaces by default. For overlap-only hiding, set `hideWhenOccupied = false;` and `smartHide = true;`. For an always-visible dock set `hideWhenOccupied = false;` and optionally `reserveSpace = true;`.
+- Set `autoHide`, `revealOnEdge`, `showDelayMs`, `hideDelayMs` and `fullscreenBehavior` (`"hide"`, `"below"` or `"overlay"`) to adjust visibility.
+- Choose `monitorMode` from `"primary"`, `"focused"`, `"all"` or `"specific"`. For a specific output set `selectedMonitor` to its name.
+- Left-click focuses or launches, middle-click launches another instance, and right-click opens window actions. Set `clickAction = "launch";` to always launch on left-click.
 
-```bash
-nix run ~/qs-dock
+## Standalone use
+
+Run `nix run .` or `quickshell --path . --no-duplicate` from the checkout. The JSON file uses the same keys as the Home Manager options for appearance, apps and behavior. All keys are optional. Older nested `apps`, `appearance` and `behavior` files are still read.
+
+```json
+{
+  "colors": { "base00": "#181818", "base05": "#eeeeee" },
+  "opacity": 0.8,
+  "borderOpacity": 0.2,
+  "cornerRadius": 16
+}
 ```
 
-### Option 2 — directly with an existing `quickshell` installation
+The packaged command supports `--show`, `--hide`, `--toggle`, `--reload-theme`, `--status` and `--help`. Use `--reload-theme` to reread the configuration and palettes after replacing a symlink. The same action is available from the dock background menu.
 
-```bash
-quickshell --path ~/qs-dock --no-duplicate
-```
+## Hyprland blur
 
----
-
-## Hyprland Frosted-Glass Blur Rules
-
-QS Dock uses the `qs-dock` and `qs-dock-menu` `wlr-layer-shell` namespaces. Add the following layer rules to enable native Hyprland frosted-glass blur and disable Hyprland's default layer slide animation (since QS Dock animates itself in QML).
-
-### For `hyprland.lua` (Hyprland 0.55+)
+Configure blur in the compositor. Match both layer namespaces and keep the alpha threshold below the chosen opacity.
 
 ```lua
-layer("qs-dock", {
-  blur = true,
-  ignore_alpha = 0.15,
-  no_anim = true,
-})
-layer("qs-dock-menu", {
-  blur = true,
-  ignore_alpha = 0.15,
-  no_anim = true,
-})
-
--- Optional: float and center the Settings window
-window({ title = "^QS Dock — Настройки$" }, {
-  float = true,
-  center = true,
-  size = { 860, 650 },
-})
+hl.layer_rule({ match = { namespace = "qs-dock" }, blur = true, no_anim = true, ignore_alpha = 0.15 })
+hl.layer_rule({ match = { namespace = "qs-dock-menu" }, blur = true, no_anim = true, ignore_alpha = 0.15 })
 ```
 
-### For classic `hyprland.conf`
+For classic `hyprland.conf` use the equivalent layer rules.
 
 ```ini
 layerrule = blur, qs-dock
 layerrule = ignorealpha 0.15, qs-dock
 layerrule = noanim, qs-dock
-
 layerrule = blur, qs-dock-menu
 layerrule = ignorealpha 0.15, qs-dock-menu
 layerrule = noanim, qs-dock-menu
 ```
 
----
+## Verification
 
-## Installation with Nix Flakes & Home Manager
+Run `nix flake check` to evaluate the module and exercise its generated JSON in an offscreen Quickshell instance. Run `nix build` to build the package.
 
-1. Add the flake input to your `flake.nix`:
-
-```nix
-inputs = {
-  qs-dock = {
-    url = "github:ilqqy/qs-dock";
-    inputs.nixpkgs.follows = "nixpkgs";
-  };
-};
-```
-
-2. Import and enable the Home Manager module:
-
-```nix
-imports = [
-  inputs.qs-dock.homeManagerModules.default
-];
-
-programs.qs-dock = {
-  enable = true;
-  autostart = true; # automatically starts with hyprland-session.target
-};
-```
-
-3. Rebuild your system (`nixos-rebuild switch` or `home-manager switch`).
-
----
-
-## CLI & IPC Control
-
-While QS Dock is running, you can control it from the terminal or Hyprland keybinds:
-
-```bash
-# Toggle the graphical Settings window
-qs-dock --settings
-# or directly via qs:
-qs --path /path/to/qs-dock ipc call dock toggleSettings
-
-# Show / hide / toggle the dock
-qs-dock --toggle
-qs-dock --show
-qs-dock --hide
-
-# Force-reload the Pywal palette
-qs-dock --reload-theme
-
-# Print live dock status as JSON
-qs-dock --status
-```
-
-You can also open Settings anytime by **right-clicking any icon or the dock background → Settings**.
-
-### Mouse Actions
-
-- **Left Click**: Launch the app, focus its running window, or cycle through multiple windows of the same app.
-- **Middle Click**: Always open a new window of the app.
-- **Right Click**: Open the context menu (open windows list, new window, pin/unpin, close, settings).
-- **Drag (Left Click + drag left/right)**: Reorder pinned icons.
-
----
-
-## Pywal Integration
-
-QS Dock watches `$XDG_CACHE_HOME/wal/colors.json` (default: `~/.cache/wal/colors.json`).
-Whenever you switch wallpapers with `wal -i ...` (or any Pywal-compatible wallpaper tool), the dock surface, borders, indicators, context menus, and Settings window smoothly transition to the new palette without restarting Quickshell.
-
-You can also switch to a **Custom Palette** under **Settings → Appearance → Color Palette** and pick from 6 built-in presets or enter custom hex colors.
-
----
-
-## Configuration (XDG)
-
-All settings are saved to:
-
-```text
-~/.config/qs-dock/config.json
-```
-
-(or `$XDG_CONFIG_HOME/qs-dock/config.json`). Changes made in the Settings UI apply immediately and are saved atomically.
-
----
-
-## Uninstall
-
-1. If you enabled autostart manually via the Settings window:
-   ```bash
-   systemctl --user disable --now qs-dock.service
-   rm -f ~/.config/systemd/user/qs-dock.service
-   systemctl --user daemon-reload
-   ```
-2. If you installed via Home Manager, remove `programs.qs-dock` and the `qs-dock` flake input, then rebuild.
-3. Optionally remove the saved config:
-   ```bash
-   rm -rf ~/.config/qs-dock
-   ```
-
----
-
-## Performance
-
-Measured on NixOS + Hyprland 0.57.2 + Quickshell 0.3.2 (AMD RX 9060 XT, 240 Hz display):
-
-- **Idle**: `0.00%` CPU, ~`56 MB` private memory (systemd cgroup) / ~`180 MB` RSS including shared Qt 6 & Mesa libraries.
-- **Continuous magnification wave at 240 FPS**: ~`6.9%` of a single CPU core.
-- **Settings window**: loaded lazily via `LazyLoader` only when opened and unloaded on close.
-
----
-
-## License
-
-Licensed under the [MIT](LICENSE) license.
+Licensed under the [MIT license](LICENSE).

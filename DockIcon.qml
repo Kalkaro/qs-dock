@@ -24,7 +24,7 @@ Item {
 
     // Callbacks / signals
     signal clicked(string key)
-    signal rightClicked(string key, Item anchorItem)
+    signal rightClicked()
     signal middleClicked(string key)
     signal pressStateChanged(bool pressed)
     signal dragStarted(string key, int pinnedIdx)
@@ -214,7 +214,7 @@ Item {
             anchors.margins: Math.max(2, width * 0.06)
             radius: width * 0.24
             color: ThemeService.fallbackTileBg
-            border.width: 1
+            border.width: ConfigService.borderWidth
             border.color: ThemeService.dockBorder
             opacity: root.isPressed ? 0.72 : 1.0
 
@@ -291,7 +291,7 @@ Item {
 
         onPressed: mouse => {
             if (mouse.button === Qt.RightButton) {
-                root.rightClicked(root.itemKey, iconHolder);
+                root.rightClicked();
                 return;
             }
             if (mouse.button === Qt.MiddleButton) {
@@ -313,7 +313,7 @@ Item {
         onPositionChanged: mouse => {
             if (!(mouse.buttons & Qt.LeftButton))
                 return;
-            if (!root.isPinned || root.pinnedIndex < 0)
+            if (ConfigService.pinsManaged || !root.isPinned || root.pinnedIndex < 0)
                 return;
             const pt = mapToItem(null, mouse.x, mouse.y);
             const dx = pt.x - pressSceneX;
