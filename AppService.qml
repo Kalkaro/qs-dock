@@ -28,6 +28,7 @@ Singleton {
     // (zero polling, immune to Quickshell 0.3.2 <-> Hyprland 0.57 IPC schema changes)
     property var _liveClients: []
     property var _liveMonitors: []
+    property var _gamePidMap: ({})
     property bool _clientsSocketLoaded: false
     property bool _clientsQueryPending: false
 
@@ -364,6 +365,7 @@ Singleton {
             focusHistoryID: focusHistory,
             floating: Boolean(ipc.floating),
             fullscreen: Number(ipc.fullscreen || 0),
+            pid: Number(ipc.pid || 0),
             visible: ipc.visible !== undefined ? Boolean(ipc.visible) : true,
             hidden: Boolean(ipc.hidden),
             at: Array.isArray(ipc.at) ? ipc.at : [0, 0],
@@ -888,6 +890,74 @@ Singleton {
         return false;
     }
 
+    function isGamescopeOrProtonWindow(info) {
+        if (!info) return false;
+        const cls = String(info.winClass || "").trim().toLowerCase();
+        const initCls = String(info.initialClass || "").trim().toLowerCase();
+
+        // Never treat the Steam client itself as a running Proton game
+        if (cls === "steam" || initCls === "steam" || cls === "steamwebhelper" || initCls === "steamwebhelper")
+            return false;
+
+        if (cls === "gamescope" || initCls === "gamescope"
+            || cls.indexOf("gamescope") === 0 || initCls.indexOf("gamescope") === 0) {
+            return true;
+        }
+
+        if (/^steam_app_/i.test(cls) || /^steam_app_/i.test(initCls))
+            return true;
+
+        if (/^(steam_)?proton/i.test(cls) || /^(steam_)?proton/i.test(initCls))
+            return true;
+
+        if (/^wine(64)?(-preloader)?$/i.test(cls) || /^wine(64)?(-preloader)?$/i.test(initCls))
+            return true;
+
+        if (/\.exe$/i.test(cls) || /\.exe$/i.test(initCls))
+            return true;
+
+        const pid = Number(info.pid || 0);
+        if (pid > 0 && root._gamePidMap && root._gamePidMap[pid])
+            return true;
+
+        return false;
+    }
+
+    function hasSoloGamescopeOrProtonOnMonitor(screenName) {
+        const _rev = root.windowRevision;
+        const mon = liveMonitorByName(screenName);
+        if (!mon || !mon.activeWorkspace)
+            return false;
+
+        const monId = Number(mon.id);
+        const activeWsId = Number(mon.activeWorkspace.id);
+        const specialName = (mon.specialWorkspace && mon.specialWorkspace.name)
+            ? String(mon.specialWorkspace.name)
+            : "";
+
+        let soloWin = null;
+        let visibleCount = 0;
+        const wins = currentWindowsList();
+        for (let i = 0; i < wins.length; i++) {
+            const info = wins[i];
+            if (!info || !info.visible || info.hidden) continue;
+            if (info.monitorId !== monId) continue;
+            // Ignore our own QS Dock Settings window
+            if (info.winClass.toLowerCase() === "org.quickshell" && info.title.indexOf("QS Dock") >= 0)
+                continue;
+            const onActiveWs = info.workspaceId === activeWsId;
+            const onOpenSpecial = specialName.length > 0 && info.workspaceName === specialName;
+            if (!onActiveWs && !onOpenSpecial) continue;
+
+            visibleCount += 1;
+            if (visibleCount > 1)
+                return false;
+            soloWin = info;
+        }
+
+        return visibleCount === 1 && isGamescopeOrProtonWindow(soloWin);
+    }
+
     function hasWindowsOnActiveWorkspace(screenName) {
         const _rev = root.windowRevision;
         const mon = liveMonitorByName(screenName);
@@ -968,13 +1038,34 @@ Singleton {
     // -------------------------------------------------------------------------
     Process {
         id: clientsProc
-        command: ["sh", "-c", "printf '{\"clients\":%s,\"monitors\":%s}' \"$(hyprctl -j clients)\" \"$(hyprctl -j monitors)\""]
+        command: [
+            "sh", "-c",
+            "c=$(hyprctl -j clients); m=$(hyprctl -j monitors); " +
+            "pids=$(printf '%s\\n' \"$c\" | sed -n 's/.*\"pid\":[[:space:]]*\\([0-9][0-9]*\\).*/\\1/p' | sort -u); " +
+            "gp=\"\"; sep=\"\"; " +
+            "for p in $pids; do " +
+            "  [ -r \"/proc/$p/cmdline\" ] || continue; " +
+            "  arg0=$(tr '\\0' '\\n' < \"/proc/$p/cmdline\" 2>/dev/null | head -n 1); " +
+            "  if tr '\\0' '\\n' < \"/proc/$p/environ\" 2>/dev/null | grep -qE '^(STEAM_COMPAT_DATA_PATH|PROTON_VERB|UMU_ID|WINEPREFIX)=' " +
+            "    || printf '%s\\n' \"$arg0\" | grep -qiE '(^|/)(\\.)?gamescope(-wrapped)?$|(^|/)wine(64)?-preloader$|\\.exe$'; then " +
+            "    gp=\"${gp}${sep}${p}\"; sep=\",\"; " +
+            "  fi; " +
+            "done; " +
+            "printf '{\"clients\":%s,\"monitors\":%s,\"gamePids\":[%s]}' \"$c\" \"$m\" \"$gp\""
+        ]
 
         stdout: StdioCollector {
             waitForEnd: true
             onStreamFinished: {
                 try {
                     const parsed = JSON.parse(text);
+                    if (parsed && Array.isArray(parsed.gamePids)) {
+                        const map = {};
+                        for (let i = 0; i < parsed.gamePids.length; i++) {
+                            map[Number(parsed.gamePids[i])] = true;
+                        }
+                        root._gamePidMap = map;
+                    }
                     if (parsed && Array.isArray(parsed.clients)) {
                         root._liveClients = parsed.clients;
                         root._clientsSocketLoaded = true;

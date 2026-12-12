@@ -17,19 +17,29 @@ PanelWindow {
     WlrLayershell.namespace: "qs-dock"
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
 
-    // Fullscreen & layer priority
+    // Fullscreen, solo gamescope/Proton & layer priority
     readonly property bool fullscreenActive: targetScreen
         ? AppService.hasFullscreenOnMonitor(targetScreen.name)
         : false
 
+    readonly property bool soloGameActive: targetScreen
+        ? AppService.hasSoloGamescopeOrProtonOnMonitor(targetScreen.name)
+        : false
+
+    // Disable mouse-edge dock access whenever an app is fullscreen (unless user
+    // explicitly chose fullscreenBehavior === "overlay") or a single gamescope /
+    // Proton instance is the only visible window on screen.
+    readonly property bool suppressEdgeAccess: (fullscreenActive && ConfigService.fullscreenBehavior !== "overlay")
+        || soloGameActive
+
     WlrLayershell.layer: {
-        if (ConfigService.fullscreenBehavior === "overlay")
+        if (ConfigService.fullscreenBehavior === "overlay" && !soloGameActive)
             return WlrLayer.Overlay;
         if (ConfigService.fullscreenBehavior === "below")
             return WlrLayer.Top;
         // "hide" mode: stay on Overlay normally (never toggle on auto-hide so
-        // Hyprland never replays layersIn slide), drop to Top only in fullscreen
-        return fullscreenActive ? WlrLayer.Top : WlrLayer.Overlay;
+        // Hyprland never replays layersIn slide), drop to Top when suppressed
+        return suppressEdgeAccess ? WlrLayer.Top : WlrLayer.Overlay;
     }
 
     // Optional screen space reservation (never active during autoHide/hideWhenOccupied/smartHide)
@@ -170,6 +180,8 @@ PanelWindow {
         : false
 
     readonly property bool shouldAutoHideNow: {
+        if (suppressEdgeAccess)
+            return true;
         if (fullscreenActive && ConfigService.fullscreenBehavior === "hide")
             return true;
         if (ConfigService.autoHide)
@@ -181,24 +193,16 @@ PanelWindow {
         return false;
     }
 
-    readonly property bool keepVisible: windowPointer.hovered
-        || dockHovered || edgeHovered || revealRequested || contextMenu.isOpen || downloadsPopup.isOpen || isDragging
+    readonly property bool keepVisible: !suppressEdgeAccess && (windowPointer.hovered
+        || dockHovered || edgeHovered || revealRequested || contextMenu.isOpen || downloadsPopup.isOpen || isDragging)
 
     property bool dockHidden: false
 
     function evaluateVisibility() {
-        if (fullscreenActive && ConfigService.fullscreenBehavior === "hide") {
-            if (keepVisible && ConfigService.revealOnEdge) {
-                hideTimer.stop();
-                if (dockHidden && !showTimer.running) {
-                    if (ConfigService.showDelayMs <= 0) dockHidden = false;
-                    else showTimer.start();
-                }
-            } else {
-                showTimer.stop();
-                hideTimer.stop();
-                dockHidden = true;
-            }
+        if (suppressEdgeAccess) {
+            showTimer.stop();
+            hideTimer.stop();
+            dockHidden = true;
             return;
         }
 
@@ -229,7 +233,7 @@ PanelWindow {
         interval: Math.max(0, ConfigService.showDelayMs)
         repeat: false
         onTriggered: {
-            if (dockWindow.keepVisible)
+            if (!dockWindow.suppressEdgeAccess && dockWindow.keepVisible)
                 dockWindow.dockHidden = false;
         }
     }
@@ -247,6 +251,19 @@ PanelWindow {
     onShouldAutoHideNowChanged: evaluateVisibility()
     onKeepVisibleChanged: evaluateVisibility()
     onFullscreenActiveChanged: evaluateVisibility()
+    onSuppressEdgeAccessChanged: {
+        if (suppressEdgeAccess) {
+            edgeHovered = false;
+            dockHovered = false;
+            pointerActive = false;
+            revealRequested = false;
+            hoveredKey = "";
+            hoveredIndex = -1;
+            contextMenu.close();
+            downloadsPopup.close();
+        }
+        evaluateVisibility();
+    }
 
     // -------------------------------------------------------------------------
     // Zero-Allocation 240fps Apple macOS Parting-Wave Physics Engine
@@ -475,12 +492,16 @@ PanelWindow {
     // Precise Input Region Mask (Transparent background NEVER blocks windows!)
     // -------------------------------------------------------------------------
     mask: Region {
-        item: dockWindow.dockHidden
-            ? (ConfigService.revealOnEdge ? edgeRevealStrip : null)
-            : dockHitBox
+        item: dockWindow.suppressEdgeAccess
+            ? null
+            : (dockWindow.dockHidden
+                ? (ConfigService.revealOnEdge ? edgeRevealStrip : null)
+                : dockHitBox)
 
         Region {
-            item: (!dockWindow.dockHidden && ConfigService.revealOnEdge) ? edgeRevealStrip : null
+            item: (!dockWindow.suppressEdgeAccess && !dockWindow.dockHidden && ConfigService.revealOnEdge)
+                ? edgeRevealStrip
+                : null
         }
     }
 
@@ -500,6 +521,7 @@ PanelWindow {
             height: 4
 
             HoverHandler {
+                enabled: !dockWindow.suppressEdgeAccess
                 onHoveredChanged: {
                     dockWindow.edgeHovered = hovered;
                 }
@@ -516,6 +538,7 @@ PanelWindow {
 
             HoverHandler {
                 id: hitBoxHover
+                enabled: !dockWindow.suppressEdgeAccess
                 onHoveredChanged: {
                     dockWindow.dockHovered = hovered || dockHoverHandler.hovered;
                 }
@@ -820,6 +843,7 @@ PanelWindow {
         // Window-level HoverHandler guarantees zero-gap auto-hide reveal handoff
         HoverHandler {
             id: windowPointer
+            enabled: !dockWindow.suppressEdgeAccess
         }
     }
 
