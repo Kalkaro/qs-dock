@@ -132,12 +132,15 @@ DockPopup {
 
     MenuAction {
         id: closeAction
-        visible: popup.isTrash ? AppService.trashCount > 0 : popup.openWindows.length > 0
+        visible: popup.isTrash || popup.openWindows.length > 0
+        enabled: !popup.isTrash || (AppService.trashCount > 0 && !AppService.trashBusy)
+        opacity: enabled ? 1 : 0.5
         label: popup.isTrash ? "Empty Trash"
             : popup.openWindows.length > 1 ? "Close All Windows" : "Close Window"
         glyph: popup.isTrash ? "trash" : "quit"
         destructive: true
         onTriggered: {
+            if (!enabled) return;
             if (popup.isTrash) AppService.emptyTrash();
             else AppService.closeAllWindows(popup.itemData);
             popup.close();

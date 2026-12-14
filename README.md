@@ -89,7 +89,8 @@ You can also set `programs.qs-dock.hiddenApps = [ "firefox" "org.gnome.Nautilus"
 - Choose which items appear with `showOnlyPinned`, `showRunningUnpinned`, `showSeparator`, `showDownloads` and `showTrash`.
 - Adjust layout with `iconSize`, `iconSpacing` and `bottomMargin`. Tune motion with `magnificationScale`, `magnificationRadius` and `animationSpeed`. Set `animationEasing` to `"smooth"` (default), `"snappy"`, `"bouncy"` or `"gentle"`.
 - Toggle individual effects with `enableMagnification`, `enableLaunchBounce`, `enableTooltips`, `enableRunningIndicators` and `enableGlassHighlight`.
-- The dock hides on occupied workspaces by default. For overlap-only hiding, set `hideWhenOccupied = false;` and `smartHide = true;`. For an always-visible dock set `hideWhenOccupied = false;` and optionally `reserveSpace = true;`.
+- The dock starts hidden when edge reveal is enabled. Move the pointer to the bottom center of the screen to show it.
+- The dock hides on occupied workspaces by default. For overlap-only hiding, set `hideWhenOccupied = false;` and `smartHide = true;`. For an always-visible dock from startup, set `hideWhenOccupied = false;` and `revealOnEdge = false;` and optionally `reserveSpace = true;`.
 - Set `autoHide`, `revealOnEdge`, `showDelayMs`, `hideDelayMs` and `fullscreenBehavior` (`"hide"`, `"below"` or `"overlay"`) to adjust visibility.
 - Edge reveal is disabled during fullscreen unless you set `fullscreenBehavior = "overlay";`. A solo Gamescope or Proton window also suppresses edge reveal.
 - Choose `monitorMode` from `"primary"`, `"focused"`, `"all"` or `"specific"`. For a specific output set `selectedMonitor` to its name.

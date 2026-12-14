@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Shapes
 import Quickshell
 import Quickshell.Wayland
 import Quickshell.Hyprland
@@ -212,7 +213,10 @@ PanelWindow {
         }
     }
 
-    Component.onCompleted: syncDockModel()
+    Component.onCompleted: {
+        syncDockModel();
+        evaluateVisibility();
+    }
 
     // -------------------------------------------------------------------------
     // Auto-Hide, Empty-Workspace Reveal, Smart-Hide & Fullscreen State Machine
@@ -245,6 +249,14 @@ PanelWindow {
         ? AppService.hasWindowOverlap(targetScreen.name, restPillWidth, restPillHeight, ConfigService.bottomMargin)
         : false
 
+    // Start off-screen and use the normal edge delay for the first reveal.
+    property bool startupHidden: true
+    property bool dockHidden: true
+    onDockHiddenChanged: if (!dockHidden) startupHidden = false
+
+    // Once a workspace is occupied, its usual hide/reveal rules take over.
+    onWorkspaceHasWindowsChanged: if (workspaceHasWindows && ConfigService.hideWhenOccupied) startupHidden = false
+
     readonly property bool shouldAutoHideNow: {
         if (suppressEdgeAccess)
             return true;
@@ -256,15 +268,13 @@ PanelWindow {
             return true;
         if (ConfigService.smartHide && windowOverlapsDock)
             return true;
-        return false;
+        return startupHidden && ConfigService.revealOnEdge;
     }
 
     // Keep the dock anchored through the fade when switching between menus.
     readonly property bool popupVisible: contextMenu.visible || downloadsPopup.visible
     readonly property bool keepVisible: !suppressEdgeAccess && (windowPointer.hovered
         || dockHovered || edgeHovered || revealRequested || isDragging)
-
-    property bool dockHidden: false
 
     function evaluateVisibility(hideImmediately = false) {
         if (suppressEdgeAccess) {
@@ -936,60 +946,61 @@ PanelWindow {
                 // Direct Y binding tracks magnifying icon at full native refresh rate (zero restart jitter!)
                 y: Math.round(Math.max(4, dockPill.y - iconExtraHeight - height - 13) + (1.0 - showProgress) * 7)
 
-                width: tooltipPill.width
-                height: tooltipPill.height + 6
+                readonly property int tipHeight: 6
+                width: Math.max(28, Math.ceil(tooltipText.implicitWidth) + 20)
+                height: Math.ceil(tooltipText.implicitHeight) + 10 + tipHeight
 
                 visible: showProgress > 0.01
                 opacity: showProgress
                 transformOrigin: Item.Bottom
                 scale: 0.90 + 0.10 * showProgress
 
-                Rectangle {
-                    id: tooltipPill
-                    anchors.top: parent.top
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    width: Math.ceil(tooltipText.implicitWidth) + 20
-                    height: Math.ceil(tooltipText.implicitHeight) + 10
-                    radius: 8
-                    color: ThemeService.tooltipBg
-                    border.width: ConfigService.borderWidth
-                    border.color: ThemeService.dockBorder
-                    clip: true
-
-                    Behavior on width {
-                        enabled: tooltipContainer.shown && tooltipContainer.showProgress > 0.15
-                        NumberAnimation {
-                            duration: ConfigService.duration(130)
-                            easing.type: Easing.BezierSpline
-                            easing.bezierCurve: ConfigService.easeShowCurve
-                        }
-                    }
-
-                    Text {
-                        id: tooltipText
-                        renderType: Text.NativeRendering
-                        anchors.centerIn: parent
-                        textFormat: Text.PlainText
-                        color: ThemeService.textPrimary
-                        font.family: ThemeService.fontFamily
-                        font.pixelSize: ThemeService.smallFontSize
-                        font.weight: Font.Medium
+                Behavior on width {
+                    enabled: tooltipContainer.shown && tooltipContainer.showProgress > 0.15
+                    NumberAnimation {
+                        duration: ConfigService.duration(130)
+                        easing.type: Easing.BezierSpline
+                        easing.bezierCurve: ConfigService.easeShowCurve
                     }
                 }
 
-                // Subtle downward caret triangle
-                Rectangle {
-                    anchors.horizontalCenter: tooltipPill.horizontalCenter
-                    anchors.top: tooltipPill.bottom
-                    anchors.topMargin: -4
-                    width: 8
-                    height: 8
-                    rotation: 45
-                    radius: 1.5
-                    color: ThemeService.tooltipBg
-                    border.width: ConfigService.borderWidth
-                    border.color: ThemeService.dockBorder
-                    z: -1
+                // One outline avoids a stroke or overlapping translucent fills at the tip.
+                Shape {
+                    anchors.fill: parent
+                    preferredRendererType: Shape.CurveRenderer
+                    ShapePath {
+                        fillColor: ThemeService.tooltipBg
+                        strokeColor: ThemeService.dockBorder
+                        strokeWidth: ConfigService.borderWidth || -1
+                        joinStyle: ShapePath.RoundJoin
+                        PathSvg {
+                            path: {
+                                const inset = ConfigService.borderWidth / 2;
+                                const right = tooltipContainer.width - inset;
+                                const tip = tooltipContainer.tipHeight;
+                                const bottom = tooltipContainer.height - tip - inset;
+                                const center = tooltipContainer.width / 2;
+                                const r = 8 - inset;
+                                return `M 8 ${inset} H ${right-r} A ${r} ${r} 0 0 1 ${right} 8
+                                    V ${bottom-r} A ${r} ${r} 0 0 1 ${right-r} ${bottom}
+                                    H ${center+tip} l ${-tip} ${tip} l ${-tip} ${-tip}
+                                    H 8 A ${r} ${r} 0 0 1 ${inset} ${bottom-r}
+                                    V 8 A ${r} ${r} 0 0 1 8 ${inset} Z`;
+                            }
+                        }
+                    }
+                }
+
+                Text {
+                    id: tooltipText
+                    renderType: Text.NativeRendering
+                    anchors.centerIn: parent
+                    anchors.verticalCenterOffset: -tooltipContainer.tipHeight / 2
+                    textFormat: Text.PlainText
+                    color: ThemeService.textPrimary
+                    font.family: ThemeService.fontFamily
+                    font.pixelSize: ThemeService.smallFontSize
+                    font.weight: Font.Medium
                 }
             }
 

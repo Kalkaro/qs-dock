@@ -12,7 +12,7 @@ Rectangle {
     property bool destructive: false
     property bool current: false
     property bool closable: false
-    readonly property bool highlighted: hover.hovered || activeFocus
+    readonly property bool highlighted: enabled && (hover.hovered || activeFocus)
     readonly property color ink: destructive ? ThemeService.danger : ThemeService.textPrimary
 
     signal triggered()

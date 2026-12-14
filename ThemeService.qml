@@ -170,7 +170,7 @@ Singleton {
     // Tooltip pill
     property color tooltipBg: withAlpha(
         isLightPalette ? mix(rawBg, Qt.color("#ffffff"), 0.25) : mix(rawBg, Qt.color("#000000"), 0.20),
-        0.92
+        ConfigService.backgroundOpacity
     )
     Behavior on tooltipBg { ColorAnimation { duration: root.transitionMs; easing.type: Easing.InOutCubic } }
 

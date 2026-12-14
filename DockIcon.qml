@@ -298,22 +298,13 @@ Item {
             model: Math.min(3, Math.max(1, root.windowCount))
 
             Rectangle {
-                required property int index
-                readonly property bool showWideActive: root.isActive && root.windowCount === 1
-                width: showWideActive ? 10 : (root.isActive && index === 0 ? 6 : 4)
+                width: 4
                 height: 4
                 radius: 2
                 color: root.isUrgent
                     ? ThemeService.danger
                     : (root.isActive ? ThemeService.indicatorActive : ThemeService.indicatorRunning)
 
-                Behavior on width {
-                    NumberAnimation {
-                        duration: ConfigService.duration(210)
-                        easing.type: Easing.BezierSpline
-                        easing.bezierCurve: ConfigService.easeShowCurve
-                    }
-                }
                 Behavior on color {
                     ColorAnimation { duration: ConfigService.duration(200); easing.type: Easing.OutCubic }
                 }

@@ -58,11 +58,17 @@ ShellRoot {
         target: "dock"
 
         function toggleDock(): void {
-            ConfigService.forceHidden = !ConfigService.forceHidden;
+            const docks = dockVariants.instances;
+            if (ConfigService.forceHidden || (docks.length && docks[0].startupHidden))
+                showDock();
+            else
+                hideDock();
         }
 
         function showDock(): void {
             ConfigService.forceHidden = false;
+            for (const dock of dockVariants.instances)
+                dock.startupHidden = false;
         }
 
         function hideDock(): void {

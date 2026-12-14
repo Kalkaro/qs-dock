@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Layouts
-import QtQuick.Shapes
 import QtQuick.Effects
 import Quickshell
 import Quickshell.Wayland
@@ -20,10 +19,9 @@ PanelWindow {
     property bool isOpen: false
     readonly property int inset: Math.max(6, Math.ceil(ConfigService.borderWidth) + 4)
     readonly property int edge: 14
-    readonly property int tipHeight: 8
     property int iconLift: 0
     readonly property int bottomGap: dockWindow.restPillHeight + ConfigService.bottomMargin + iconLift + 7
-    readonly property int maxBodyHeight: Math.max(80, screen.height - bottomGap - tipHeight - 2 * edge)
+    readonly property int maxBodyHeight: Math.max(80, screen.height - bottomGap - 2 * edge)
     readonly property int centerX: Math.round(screen.width / 2 + dockWindow.menuOffset(itemKey))
 
     function close() { isOpen = false; }
@@ -40,7 +38,7 @@ PanelWindow {
     margins.left: Math.max(0, Math.min(screen.width - implicitWidth, centerX - Math.round(implicitWidth / 2)))
     margins.bottom: bottomGap - edge
     implicitWidth: Math.min(screen.width, preferredWidth + 2 * edge)
-    implicitHeight: Math.min(maxBodyHeight, rows.implicitHeight + 2 * inset) + 2 * edge + tipHeight
+    implicitHeight: Math.min(maxBodyHeight, rows.implicitHeight + 2 * inset) + 2 * edge
     mask: Region { item: popup.isOpen ? panel : null; radius: panel.curve }
 
     HyprlandFocusGrab {
@@ -55,9 +53,8 @@ PanelWindow {
         x: popup.edge
         y: popup.edge
         width: parent.width - 2 * popup.edge
-        height: parent.height - 2 * popup.edge - popup.tipHeight
-        readonly property real curve: Math.max(0, Math.min(ConfigService.cornerRadius, height / 2, width / 2 - 12))
-        readonly property real tip: Math.max(curve + 12, Math.min(width - curve - 12, popup.centerX - popup.margins.left - x))
+        height: parent.height - 2 * popup.edge
+        readonly property real curve: Math.max(0, Math.min(ConfigService.cornerRadius, height / 2, width / 2))
 
         enabled: popup.isOpen
         focus: popup.isOpen
@@ -99,28 +96,12 @@ PanelWindow {
             color: Qt.rgba(0, 0, 0, 0.24 * ConfigService.backgroundOpacity)
         }
 
-        // Draw the pointer and panel in one pass so translucent fills never overlap.
-        Shape {
+        Rectangle {
             anchors.fill: parent
-            preferredRendererType: Shape.CurveRenderer
-
-            ShapePath {
-                strokeColor: ThemeService.dockBorder
-                strokeWidth: ConfigService.borderWidth || -1
-                fillColor: ThemeService.dockBg
-                joinStyle: ShapePath.RoundJoin
-                PathSvg {
-                    path: {
-                        const w = panel.width, h = panel.height, r = panel.curve;
-                        const t = panel.tip, d = popup.tipHeight;
-                        return `M ${r} 0 H ${w-r} A ${r} ${r} 0 0 1 ${w} ${r}
-                            V ${h-r} A ${r} ${r} 0 0 1 ${w-r} ${h}
-                            H ${t+12} c -5 0 -8 ${d} -12 ${d} s -7 ${-d} -12 ${-d}
-                            H ${r} A ${r} ${r} 0 0 1 0 ${h-r}
-                            V ${r} A ${r} ${r} 0 0 1 ${r} 0 Z`;
-                    }
-                }
-            }
+            radius: panel.curve
+            color: ThemeService.dockBg
+            border.width: ConfigService.borderWidth
+            border.color: ThemeService.dockBorder
         }
 
         Flickable {
