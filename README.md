@@ -82,6 +82,10 @@ programs.qs-dock.pinnedApps = [
 ];
 ```
 
+Right-click an app and choose **Hide from Dock** to hide its icon while keeping its windows open and its pin intact. Right-click the dock background or a separator and choose **Show** beside the app name to restore it. These choices persist in `$XDG_STATE_HOME/qs-dock/hidden-apps.json`.
+
+You can also set `programs.qs-dock.hiddenApps = [ "firefox" "org.gnome.Nautilus" ];` or use `"hiddenApps": ["firefox", "org.gnome.Nautilus"]` in JSON. Entries match desktop IDs, custom launcher IDs or the window class for apps without a desktop entry. Remove an entry from this list to undo a configured exclusion.
+
 - Choose which items appear with `showOnlyPinned`, `showRunningUnpinned`, `showSeparator`, `showDownloads` and `showTrash`.
 - Adjust layout with `iconSize`, `iconSpacing` and `bottomMargin`. Tune motion with `magnificationScale`, `magnificationRadius` and `animationSpeed`. Set `animationEasing` to `"smooth"` (default), `"snappy"`, `"bouncy"` or `"gentle"`.
 - Toggle individual effects with `enableMagnification`, `enableLaunchBounce`, `enableTooltips`, `enableRunningIndicators` and `enableGlassHighlight`.
@@ -104,7 +108,7 @@ Run `nix run .` or `quickshell --path . --no-duplicate` from the checkout. The J
 }
 ```
 
-The packaged command supports `--show`, `--hide`, `--toggle`, `--reload-theme`, `--status` and `--help`. Use `--reload-theme` to reread the configuration and palettes after replacing a symlink. The same action is available from the dock background menu.
+The packaged command supports `--show`, `--hide`, `--toggle`, `--reload-theme`, `--status` and `--help`. Use `--reload-theme` to reread the configuration and palettes after replacing a symlink.
 
 ## Hyprland blur
 

@@ -38,10 +38,12 @@
       autoHide = true;
       animationEasing = "bouncy";
       pinnedApps = ["kitty"];
+      hiddenApps = ["firefox.desktop"];
     };
   };
 in {
   home-manager = assert defaults.opacity == 0.8 && defaults.borderOpacity == 0.2 && !(defaults ? pinnedApps);
+  assert defaults.hideDelayMs == 0;
   assert styledColors.base00 == "#123456" && styledColors.base05 == "#abcdef";
     pkgs.runCommand "qs-dock-home-manager" {nativeBuildInputs = [pkgs.quickshell];} ''
       export HOME="$TMPDIR/home" XDG_RUNTIME_DIR="$TMPDIR/runtime"
@@ -61,6 +63,7 @@ in {
           Component.onCompleted: {
               ConfigService.unpinById("kitty");
               ConfigService.pinDesktopApp("firefox");
+              ConfigService.hideApp({ appId: "kitty", name: "Kitty" });
           }
           Timer {
               running: ThemeService.dockBg.toString() === "#cc0b0b1b"
@@ -70,6 +73,8 @@ in {
               interval: 50
               onTriggered: {
                   if (ConfigService.pinnedApps.length === 1 && ConfigService.pinnedApps[0].id === "kitty"
+                      && ConfigService.isAppHidden("Firefox") && ConfigService.isAppHidden("kitty")
+                      && ConfigService.locallyHidden.length === 1
                       && ConfigService.cornerRadius === 16 && ThemeService.fontSize === 17
                       && ConfigService.animationEasing === "bouncy" && ConfigService.springZeta < 1
                       && ConfigService.autoHide && !ConfigService.hideWhenOccupied)
@@ -83,6 +88,7 @@ in {
       grep -q 'dock checks passed' log
       test -L "$HOME/.config/qs-dock/config.json"
       test ! -e "$HOME/.local/state/qs-dock/pins.json"
+      grep -q '"id":"kitty"' "$HOME/.local/state/qs-dock/hidden-apps.json"
       touch "$out"
     '';
 }

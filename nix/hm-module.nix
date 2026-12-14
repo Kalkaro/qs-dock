@@ -60,6 +60,7 @@ self: {
     enableRunningIndicators = flag true "Mark running applications with dots.";
     enableGlassHighlight = flag true "Draw an inner rim and top highlight.";
 
+    hiddenApps = option (types.listOf nonEmpty) [] "Desktop IDs, custom launcher IDs or unmatched window classes to hide from the dock.";
     showOnlyPinned = flag false "Hide running applications that are not pinned.";
     showRunningUnpinned = flag (!cfg.showOnlyPinned) "Show unpinned running applications unless showOnlyPinned is set.";
     showSeparator = flag true "Separate pinned applications from other running applications.";
@@ -71,7 +72,7 @@ self: {
     smartHide = flag false "Hide when a window overlaps the dock.";
     revealOnEdge = flag true "Reveal a hidden dock at the bottom screen edge.";
     showDelayMs = integer 0 1000 110 "Delay in milliseconds before revealing the dock.";
-    hideDelayMs = integer 0 2000 420 "Delay in milliseconds before hiding the dock.";
+    hideDelayMs = integer 0 2000 0 "Delay in milliseconds before hiding the dock after the pointer leaves.";
     monitorMode = option (types.enum ["primary" "focused" "all" "specific"]) "primary" "Screens hosting the dock.";
     selectedMonitor = option types.str "" "Output name when monitorMode is specific.";
     fullscreenBehavior = option (types.enum ["hide" "below" "overlay"]) "hide" "Dock behavior around fullscreen windows.";

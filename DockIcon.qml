@@ -179,7 +179,7 @@ Item {
     // -------------------------------------------------------------------------
     Rectangle {
         visible: root.isSeparator
-        anchors.horizontalCenter: parent.horizontalCenter
+        x: (parent.width - width) * 0.5
         anchors.bottom: parent.bottom
         anchors.bottomMargin: 15
         width: 1
@@ -197,7 +197,8 @@ Item {
 
         width: root.baseSize
         height: root.baseSize
-        anchors.horizontalCenter: parent.horizontalCenter
+        // Keep the fractional center of the animated slot.
+        x: (parent.width - width) * 0.5
         anchors.bottom: parent.bottom
         anchors.bottomMargin: 13
 
@@ -272,7 +273,7 @@ Item {
     Row {
         id: indicatorRow
         visible: !root.isSeparator && ConfigService.enableRunningIndicators && opacity > 0.01
-        anchors.horizontalCenter: parent.horizontalCenter
+        x: (parent.width - width) * 0.5
         anchors.bottom: parent.bottom
         anchors.bottomMargin: 4
         spacing: 3

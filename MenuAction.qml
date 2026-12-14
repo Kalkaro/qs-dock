@@ -77,6 +77,7 @@ Rectangle {
             Text {
                 Layout.fillWidth: true
                 text: row.label
+                renderType: Text.NativeRendering
                 textFormat: Text.PlainText
                 elide: row.caption ? Text.ElideMiddle : Text.ElideRight
                 color: row.ink
@@ -86,6 +87,7 @@ Rectangle {
             }
             Text {
                 visible: !!row.caption
+                renderType: Text.NativeRendering
                 Layout.fillWidth: true
                 text: row.caption
                 textFormat: Text.PlainText
@@ -98,6 +100,7 @@ Rectangle {
 
         Text {
             visible: !!row.detail
+            renderType: Text.NativeRendering
             Layout.maximumWidth: row.width * 0.23
             text: row.detail
             textFormat: Text.PlainText

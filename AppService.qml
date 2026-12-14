@@ -496,10 +496,13 @@ Singleton {
             windowsByKey[bucketKey].push(win);
 
             if (!pinnedKeyMap[bucketKey] && !unpinnedBuckets[bucketKey]) {
+                const fallbackClass = win.winClass || win.initialClass || win.title;
+                if (ConfigService.isAppHidden(matchedDesktop?.id || fallbackClass))
+                    continue;
                 unpinnedBuckets[bucketKey] = {
                     key: bucketKey,
                     desktopEntry: matchedDesktop,
-                    fallbackClass: win.winClass || win.initialClass || win.title
+                    fallbackClass: fallbackClass
                 };
                 unpinnedOrder.push(bucketKey);
             }
@@ -515,7 +518,7 @@ Singleton {
         // 1. Pinned apps (in exact configured order)
         for (let i = 0; i < pinned.length; i++) {
             const p = pinned[i];
-            if (!p || !p.id) continue;
+            if (!p || !p.id || ConfigService.isAppHidden(p.id)) continue;
 
             if (p.type === "custom") {
                 const key = "custom:" + p.id;
@@ -540,6 +543,7 @@ Singleton {
             } else {
                 const de = findDesktopEntry(p.id);
                 const canonicalId = de ? String(de.id) : String(p.id);
+                if (ConfigService.isAppHidden(canonicalId)) continue;
                 const key = "desktop:" + canonicalId.toLowerCase();
                 const wins = windowsByKey[key] || [];
                 items.push({
@@ -663,7 +667,7 @@ Singleton {
                     appId: "__downloads__",
                     pinnedIndex: -1,
                     pinned: false,
-                    name: "Загрузки",
+                    name: "Downloads",
                     icon: "folder-download",
                     exec: "",
                     wmClass: "",
@@ -683,7 +687,7 @@ Singleton {
                     appId: "__trash__",
                     pinnedIndex: -1,
                     pinned: false,
-                    name: root.trashCount > 0 ? ("Корзина (" + root.trashCount + ")") : "Корзина",
+                    name: root.trashCount > 0 ? ("Trash (" + root.trashCount + ")") : "Trash",
                     icon: root.trashCount > 0 ? "user-trash-full" : "user-trash",
                     exec: "",
                     wmClass: "",
@@ -1061,10 +1065,10 @@ Singleton {
     // -------------------------------------------------------------------------
     function formatBytes(bytes) {
         const b = Number(bytes || 0);
-        if (b < 1024) return b + " Б";
-        if (b < 1024 * 1024) return (b / 1024).toFixed(1) + " КБ";
-        if (b < 1024 * 1024 * 1024) return (b / (1024 * 1024)).toFixed(1) + " МБ";
-        return (b / (1024 * 1024 * 1024)).toFixed(2) + " ГБ";
+        if (b < 1024) return b + " B";
+        if (b < 1024 * 1024) return (b / 1024).toFixed(1) + " KB";
+        if (b < 1024 * 1024 * 1024) return (b / (1024 * 1024)).toFixed(1) + " MB";
+        return (b / (1024 * 1024 * 1024)).toFixed(2) + " GB";
     }
 
     function iconNameForFile(name, isDir) {
@@ -1147,12 +1151,12 @@ Singleton {
                     const name = parts.slice(3).join("\t");
                     const fullPath = dir + "/" + name;
                     const dt = new Date(ts * 1000);
-                    const dateStr = dt.toLocaleDateString(Qt.locale(), "dd MMM");
+                    const dateStr = dt.toLocaleDateString(Qt.locale("en_US"), "dd MMM");
                     out.push({
                         name: name,
                         path: fullPath,
                         isDir: isDir,
-                        sizeText: isDir ? "Папка" : root.formatBytes(sizeBytes),
+                        sizeText: isDir ? "Folder" : root.formatBytes(sizeBytes),
                         dateText: dateStr,
                         isImage: !isDir && root.isImageFile(name),
                         iconName: root.iconNameForFile(name, isDir)
@@ -1250,6 +1254,9 @@ Singleton {
             root.maybePopulateDefaultPins();
         }
         function onPinnedAppsChanged() {
+            root.rebuildDockModel();
+        }
+        function onHiddenAppsChanged() {
             root.rebuildDockModel();
         }
         function onShowOnlyPinnedChanged() {

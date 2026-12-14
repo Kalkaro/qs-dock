@@ -21,7 +21,8 @@ PanelWindow {
     readonly property int inset: Math.max(6, Math.ceil(ConfigService.borderWidth) + 4)
     readonly property int edge: 14
     readonly property int tipHeight: 8
-    readonly property int bottomGap: dockWindow.restPillHeight + ConfigService.bottomMargin + 7
+    property int iconLift: 0
+    readonly property int bottomGap: dockWindow.restPillHeight + ConfigService.bottomMargin + iconLift + 7
     readonly property int maxBodyHeight: Math.max(80, screen.height - bottomGap - tipHeight - 2 * edge)
     readonly property int centerX: Math.round(screen.width / 2 + dockWindow.menuOffset(itemKey))
 
@@ -43,7 +44,8 @@ PanelWindow {
     mask: Region { item: popup.isOpen ? panel : null; radius: panel.curve }
 
     HyprlandFocusGrab {
-        windows: [popup]
+        // A click on another dock icon should switch menus, not dismiss the grab.
+        windows: [popup, popup.dockWindow]
         active: popup.isOpen
         onCleared: popup.close()
     }
@@ -153,6 +155,7 @@ PanelWindow {
                     Text {
                         Layout.fillWidth: true
                         text: popup.heading
+                        renderType: Text.NativeRendering
                         textFormat: Text.PlainText
                         elide: Text.ElideRight
                         color: ThemeService.textPrimary
@@ -163,6 +166,7 @@ PanelWindow {
 
                     Text {
                         visible: !!popup.summary
+                        renderType: Text.NativeRendering
                         Layout.maximumWidth: rows.width * 0.38
                         text: popup.summary
                         textFormat: Text.PlainText

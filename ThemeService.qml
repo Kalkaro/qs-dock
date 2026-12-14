@@ -142,11 +142,6 @@ Singleton {
     property color dockBorder: withAlpha(rawBorderBase, ConfigService.borderOpacity)
     Behavior on dockBorder { ColorAnimation { duration: root.transitionMs; easing.type: Easing.InOutCubic } }
 
-    property color dockHighlightTop: isLightPalette
-        ? withAlpha(Qt.color("#ffffff"), 0.55)
-        : withAlpha(Qt.color("#ffffff"), 0.14)
-    Behavior on dockHighlightTop { ColorAnimation { duration: root.transitionMs; easing.type: Easing.InOutCubic } }
-
     property color divider: withAlpha(textPrimary, isLightPalette ? 0.20 : 0.18)
     Behavior on divider { ColorAnimation { duration: root.transitionMs; easing.type: Easing.InOutCubic } }
 

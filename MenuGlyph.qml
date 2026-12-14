@@ -27,6 +27,8 @@ Item {
                 path: {
                     switch (glyph.name) {
                     case "open": return "M4 16 L16 4 M6 4 H16 V14";
+                    case "show": return "M1.5 10 Q10 -2 18.5 10 Q10 22 1.5 10 Z M13 10 A3 3 0 1 1 7 10 A3 3 0 1 1 13 10";
+                    case "hide": return "M2 2 L18 18 M7 4.7 Q13 2 18.5 10 L16 13 M4 7 L1.5 10 Q7 18 13 15.3 M7 10 A3 3 0 0 0 10 13";
                     case "window": return "M4 3.5 H16 Q18 3.5 18 5.5 V14.5 Q18 16.5 16 16.5 H4 Q2 16.5 2 14.5 V5.5 Q2 3.5 4 3.5 Z M2 7 H18";
                     case "new": return "M4 2.5 H16 Q17.5 2.5 17.5 4 V16 Q17.5 17.5 16 17.5 H4 Q2.5 17.5 2.5 16 V4 Q2.5 2.5 4 2.5 Z M6 10 H14 M10 6 V14";
                     case "check": return "M3 10 L8 15 L17 5";

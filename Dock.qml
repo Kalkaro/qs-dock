@@ -98,6 +98,10 @@ PanelWindow {
         for (let i = 0; i < src.length; i++) {
             srcKeys[src[i].key] = true;
         }
+        if (hoveredKey && !srcKeys[hoveredKey]) {
+            hoveredKey = "";
+            hoveredIndex = -1;
+        }
 
         // Capture current visual positions for smooth FLIP transition on add/remove/reorder
         if (dockWindow.initialLayoutDone && dockModel.count > 0 && dockWindow._pendingFlipMap === null) {
@@ -255,12 +259,14 @@ PanelWindow {
         return false;
     }
 
+    // Keep the dock anchored through the fade when switching between menus.
+    readonly property bool popupVisible: contextMenu.visible || downloadsPopup.visible
     readonly property bool keepVisible: !suppressEdgeAccess && (windowPointer.hovered
-        || dockHovered || edgeHovered || revealRequested || contextMenu.isOpen || downloadsPopup.isOpen || isDragging)
+        || dockHovered || edgeHovered || revealRequested || isDragging)
 
     property bool dockHidden: false
 
-    function evaluateVisibility() {
+    function evaluateVisibility(hideImmediately = false) {
         if (suppressEdgeAccess) {
             showTimer.stop();
             hideTimer.stop();
@@ -268,7 +274,7 @@ PanelWindow {
             return;
         }
 
-        if (!shouldAutoHideNow) {
+        if (!shouldAutoHideNow || popupVisible) {
             showTimer.stop();
             hideTimer.stop();
             dockHidden = false;
@@ -284,7 +290,7 @@ PanelWindow {
         } else {
             showTimer.stop();
             if (!dockHidden) {
-                if (ConfigService.hideDelayMs <= 0) dockHidden = true;
+                if (hideImmediately || ConfigService.hideDelayMs <= 0) dockHidden = true;
                 else if (!hideTimer.running) hideTimer.start();
             }
         }
@@ -305,12 +311,14 @@ PanelWindow {
         interval: Math.max(0, ConfigService.hideDelayMs)
         repeat: false
         onTriggered: {
-            if (dockWindow.shouldAutoHideNow && !dockWindow.keepVisible)
+            if (dockWindow.shouldAutoHideNow && !dockWindow.keepVisible && !dockWindow.popupVisible)
                 dockWindow.dockHidden = true;
         }
     }
 
-    onShouldAutoHideNowChanged: evaluateVisibility()
+    // A newly occupied workspace should hide as promptly as an empty one reveals.
+    onShouldAutoHideNowChanged: evaluateVisibility(ConfigService.hideWhenOccupied && workspaceHasWindows)
+    onPopupVisibleChanged: evaluateVisibility()
     onKeepVisibleChanged: evaluateVisibility()
     onFullscreenActiveChanged: evaluateVisibility()
     onSuppressEdgeAccessChanged: {
@@ -356,13 +364,21 @@ PanelWindow {
     property real _spX: 0.0
     property real _spV: 0.0
 
-    readonly property bool waveEngaged: pointerActive
+    readonly property bool iconHoverActive: pointerActive
+        && !isDragging
+        && !popupVisible
+        && !dockHidden
+        && !slideInAnim.running
+        && !(edgeHovered && shouldAutoHideNow && ConfigService.revealOnEdge)
+
+    // Keep the wave at the click position as the pointer moves into the menu.
+    property real menuWaveX: -1
+    readonly property bool holdMenuWave: contextMenu.visible && contextMenu.itemKey !== ""
+        && menuWaveX >= 0 && !isDragging && !dockHidden && !slideInAnim.running
+    readonly property real waveCenterX: holdMenuWave ? menuWaveX : targetRestX
+    readonly property bool waveEngaged: (iconHoverActive || holdMenuWave)
         && ConfigService.enableMagnification
         && ConfigService.magnificationScale > 1.001
-        && !isDragging
-        && !contextMenu.isOpen
-        && !downloadsPopup.isOpen
-        && !dockHidden
 
     function wakePhysics() {
         if (!wavePhysics.running)
@@ -375,7 +391,7 @@ PanelWindow {
     }
 
     onWaveEngagedChanged: wakePhysics()
-    onTargetRestXChanged: wakePhysics()
+    onWaveCenterXChanged: wakePhysics()
     onHoveredIndexChanged: wakePhysics()
     onRestContentWidthChanged: updateWaveFrame()
 
@@ -426,7 +442,7 @@ PanelWindow {
         const maxS = ConfigService.magnificationScale;
         const radiusPx = Math.max(pitch * 1.1, ConfigService.magnificationRadius * pitch);
         const engaged = dockWindow.waveEngaged;
-        const cursorRestX = dockWindow.targetRestX;
+        const cursorRestX = dockWindow.waveCenterX;
         const sepW = dockWindow.sepWidth;
         const omega = ConfigService.springOmega;
         const zeta = ConfigService.springZeta;
@@ -560,25 +576,34 @@ PanelWindow {
 
     readonly property bool menuOpen: contextMenu.isOpen
 
-    // Anchor to the resting slot, even while the magnification wave is receding.
+    // Follow the enlarged icon for context menus and the resting slot otherwise.
     function menuOffset(key) {
         if (!key) return 0;
         let x = -restContentWidth / 2;
         for (let i = 0; i < dockModel.count; i++) {
             const row = dockModel.get(i);
-            if (row.key === key) return x + slotPitch / 2;
+            if (row.key === key) {
+                const icon = iconRepeater.itemAt(i);
+                if (holdMenuWave && icon && contextMenu.itemKey === key)
+                    return icon.x + icon.width / 2 - currentTotalWidth / 2;
+                return x + slotPitch / 2;
+            }
             x += row.itemType === "separator" ? sepWidth : slotPitch;
         }
         return 0;
     }
 
-    function openContextMenuForIndex(idx) {
+    function openContextMenuForIndex(idx, toggle = false) {
         if (suppressEdgeAccess) return;
         downloadsPopup.close();
         const row = idx >= 0 && idx < dockModel.count ? dockModel.get(idx) : null;
-        if (row && row.itemType !== "separator")
-            contextMenu.openForItem(row.key);
-        else
+        const key = row && row.itemType !== "separator" ? row.key : "";
+        if (toggle && contextMenu.isOpen && contextMenu.itemKey === key)
+            contextMenu.close();
+        else if (key) {
+            menuWaveX = waveEngaged && hoveredKey === key ? targetRestX : -1;
+            contextMenu.openForItem(key);
+        } else
             contextMenu.openForDock();
     }
 
@@ -658,8 +683,12 @@ PanelWindow {
     function updateDrag(centerXInStage) {
         if (dragSource < 0) return;
         const pitch = Math.max(1, dockWindow.slotPitch);
-        const maxIdx = Math.max(0, ConfigService.pinnedApps.length - 1);
-        dragTarget = Math.max(0, Math.min(maxIdx, Math.floor(centerXInStage / pitch)));
+        // Visible slots can skip hidden pins in the saved order.
+        let slot = Math.min(dockModel.count - 1, Math.max(0, Math.floor(centerXInStage / pitch)));
+        while (slot >= 0 && !dockModel.get(slot).isPinned)
+            slot--;
+        if (slot >= 0)
+            dragTarget = dockModel.get(slot).pinnedIndex;
     }
 
     function finishDrag() {
@@ -745,6 +774,13 @@ PanelWindow {
             width: Math.min(parent.width, dockWindow.restPillWidth + dockWindow.maxWaveExtraWidth + 24)
             height: dockWindow.maxMagnifiedIcon + ConfigService.bottomMargin + 30
 
+            MouseArea {
+                anchors.fill: parent
+                enabled: contextMenu.isOpen || downloadsPopup.isOpen
+                acceptedButtons: Qt.AllButtons
+                onClicked: dockWindow.closeContextMenu()
+            }
+
             HoverHandler {
                 id: hitBoxHover
                 enabled: !dockWindow.suppressEdgeAccess
@@ -773,24 +809,17 @@ PanelWindow {
                     return;
                 }
                 const ratio = Math.max(0.35, Math.min(1.0, dist / Math.max(1, hiddenSlideY)));
-                if (hidden) {
-                    slideOutAnim.from = slideY;
-                    slideOutAnim.to = target;
-                    slideOutAnim.duration = ConfigService.duration(Math.round(250 * ratio));
-                    slideOutAnim.restart();
-                } else {
-                    slideInAnim.from = slideY;
-                    slideInAnim.to = target;
-                    slideInAnim.duration = ConfigService.duration(Math.round(310 * ratio));
-                    slideInAnim.restart();
-                }
+                const animation = hidden ? slideOutAnim : slideInAnim;
+                animation.from = slideY;
+                animation.to = target;
+                animation.duration = ConfigService.duration(Math.round(310 * ratio));
+                animation.restart();
             }
 
             NumberAnimation {
                 id: slideInAnim
                 target: slideContainer
                 property: "slideY"
-                duration: ConfigService.duration(310)
                 easing.type: Easing.BezierSpline
                 easing.bezierCurve: ConfigService.easeShowCurve
             }
@@ -799,7 +828,6 @@ PanelWindow {
                 id: slideOutAnim
                 target: slideContainer
                 property: "slideY"
-                duration: ConfigService.duration(250)
                 easing.type: Easing.BezierSpline
                 easing.bezierCurve: ConfigService.easeHideCurve
             }
@@ -836,16 +864,30 @@ PanelWindow {
             // -----------------------------------------------------------------
             Item {
                 id: tooltipContainer
-                readonly property bool shown: ConfigService.enableTooltips
-                    && dockWindow.pointerActive
+                readonly property string hoverKey: ConfigService.enableTooltips
+                    && dockWindow.iconHoverActive
                     && dockWindow.hoveredIndex >= 0
-                    && dockWindow.hoveredKey.length > 0
-                    && !dockWindow.isDragging
-                    && !contextMenu.isOpen
-                    && !downloadsPopup.isOpen
-                    && !dockWindow.dockHidden
-
+                    ? dockWindow.hoveredKey : ""
+                property bool shown: false
                 property real showProgress: 0.0
+
+                onHoverKeyChanged: {
+                    shown = false;
+                    if (hoverKey)
+                        tooltipDelay.restart();
+                    else
+                        tooltipDelay.stop();
+                }
+
+                Timer {
+                    id: tooltipDelay
+                    interval: 1500
+                    onTriggered: {
+                        // Keep the previous name during fade-out when switching icons.
+                        tooltipText.text = dockWindow.hoveredName;
+                        tooltipContainer.shown = true;
+                    }
+                }
 
                 NumberAnimation {
                     id: ttShowAnim
@@ -886,13 +928,13 @@ PanelWindow {
                 readonly property real hoveredScale: dockWindow.hoveredIconScale
                 readonly property real iconExtraHeight: Math.max(0, (hoveredScale - 1.0) * ConfigService.iconSize)
 
-                x: Math.max(
+                x: Math.round(Math.max(
                     10,
                     Math.min(rootContainer.width - width - 10, dockWindow.tooltipCenterX - width / 2)
-                )
+                ))
 
                 // Direct Y binding tracks magnifying icon at full native refresh rate (zero restart jitter!)
-                y: Math.max(4, dockPill.y - iconExtraHeight - height - 13) + (1.0 - showProgress) * 7
+                y: Math.round(Math.max(4, dockPill.y - iconExtraHeight - height - 13) + (1.0 - showProgress) * 7)
 
                 width: tooltipPill.width
                 height: tooltipPill.height + 6
@@ -906,8 +948,8 @@ PanelWindow {
                     id: tooltipPill
                     anchors.top: parent.top
                     anchors.horizontalCenter: parent.horizontalCenter
-                    width: tooltipText.implicitWidth + 20
-                    height: tooltipText.implicitHeight + 10
+                    width: Math.ceil(tooltipText.implicitWidth) + 20
+                    height: Math.ceil(tooltipText.implicitHeight) + 10
                     radius: 8
                     color: ThemeService.tooltipBg
                     border.width: ConfigService.borderWidth
@@ -925,8 +967,8 @@ PanelWindow {
 
                     Text {
                         id: tooltipText
+                        renderType: Text.NativeRendering
                         anchors.centerIn: parent
-                        text: dockWindow.hoveredName
                         textFormat: Text.PlainText
                         color: ThemeService.textPrimary
                         font.family: ThemeService.fontFamily
@@ -956,7 +998,7 @@ PanelWindow {
             // -----------------------------------------------------------------
             Rectangle {
                 id: dockPill
-                anchors.horizontalCenter: parent.horizontalCenter
+                x: (parent.width - width) * 0.5
                 anchors.bottom: parent.bottom
                 anchors.bottomMargin: ConfigService.bottomMargin
                 z: 1
@@ -998,25 +1040,11 @@ PanelWindow {
                         : Qt.rgba(0, 0, 0, 0.28)
                 }
 
-                // Top specular glass highlight rim
-                Rectangle {
-                    visible: ConfigService.enableGlassHighlight && dockPill.height > 20
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.top: parent.top
-                    anchors.leftMargin: Math.max(8, dockPill.radius * 0.6)
-                    anchors.rightMargin: Math.max(8, dockPill.radius * 0.6)
-                    anchors.topMargin: Math.max(1, Math.ceil(ConfigService.borderWidth))
-                    height: 1
-                    radius: 0.5
-                    color: ThemeService.dockHighlightTop
-                }
-
                 // Right-click on empty dock background opens Dock menu
                 MouseArea {
                     anchors.fill: parent
                     acceptedButtons: Qt.RightButton
-                    onClicked: dockWindow.openContextMenuForIndex(-1)
+                    onClicked: dockWindow.openContextMenuForIndex(-1, true)
                 }
             }
 
@@ -1025,7 +1053,7 @@ PanelWindow {
             // -----------------------------------------------------------------
             Item {
                 id: interactionBand
-                anchors.horizontalCenter: dockPill.horizontalCenter
+                x: (parent.width - width) * 0.5
                 anchors.bottom: dockPill.bottom
                 width: Math.min(rootContainer.width, dockWindow.restPillWidth + dockWindow.maxWaveExtraWidth + 24)
                 height: Math.max(dockPill.height, dockWindow.maxMagnifiedIcon + 26)
@@ -1065,7 +1093,8 @@ PanelWindow {
                 // Frame-locked Apple Parting-Wave Stage (ZERO Row reflow, ZERO allocations!)
                 Item {
                     id: iconStage
-                    anchors.horizontalCenter: parent.horizontalCenter
+                    // Center anchors round to pixels as magnification changes the row width.
+                    x: (parent.width - width) * 0.5
                     anchors.bottom: parent.bottom
                     width: dockWindow.currentTotalWidth
                     height: ConfigService.iconSize + 24
@@ -1102,10 +1131,10 @@ PanelWindow {
                             onClicked: k => {
                                 const it = AppService.itemByKey(k);
                                 if (!it) return;
+                                contextMenu.close();
                                 if (it.type === "downloads") {
                                     dockWindow.openDownloadsPopup();
                                 } else if (it.type === "trash") {
-                                    contextMenu.close();
                                     downloadsPopup.close();
                                     AppService.refreshTrash();
                                     AppService.openTrashFolder();
@@ -1118,6 +1147,7 @@ PanelWindow {
                             onMiddleClicked: k => {
                                 const it = AppService.itemByKey(k);
                                 if (!it) return;
+                                dockWindow.closeContextMenu();
                                 if (it.type === "downloads") {
                                     AppService.openDownloadsFolder();
                                 } else if (it.type === "trash") {
@@ -1127,7 +1157,7 @@ PanelWindow {
                                 }
                             }
 
-                            onRightClicked: dockWindow.openContextMenuForIndex(index)
+                            onRightClicked: dockWindow.openContextMenuForIndex(index, true)
 
                             onPressStateChanged: p => dockWindow.pointerLocked = p
 
@@ -1147,7 +1177,8 @@ PanelWindow {
                     spacing: 8
 
                     Text {
-                        text: "Dock пуст"
+                        text: "Dock is empty"
+                        renderType: Text.NativeRendering
                         textFormat: Text.PlainText
                         color: ThemeService.textSecondary
                         font.family: ThemeService.fontFamily
@@ -1170,6 +1201,9 @@ PanelWindow {
     DockContextMenu {
         id: contextMenu
         dockWindow: dockWindow
+        // The resting icon has 11 px of space above it inside the dock.
+        iconLift: dockWindow.holdMenuWave && dockWindow.waveEngaged
+            ? Math.max(0, dockWindow.maxMagnifiedIcon - ConfigService.iconSize - 11) : 0
     }
 
     DownloadsPopup {

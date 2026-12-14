@@ -6,7 +6,7 @@ DockPopup {
 
     itemKey: "__downloads__"
     preferredWidth: Math.max(300, ThemeService.fontSize * 22)
-    heading: "Загрузки"
+    heading: "Downloads"
     iconName: "folder-download"
     summary: AppService.downloadsTotalCount ? AppService.downloadsTotalCount.toString() : ""
     refreshable: true
@@ -49,8 +49,9 @@ DockPopup {
 
         Text {
             visible: files.count === 0
+            renderType: Text.NativeRendering
             anchors.centerIn: parent
-            text: "Папка пуста"
+            text: "Folder is empty"
             color: ThemeService.textSecondary
             font.family: ThemeService.fontFamily
             font.pixelSize: ThemeService.fontSize
@@ -60,7 +61,7 @@ DockPopup {
     MenuDivider {}
 
     MenuAction {
-        label: "Открыть в Файлах"
+        label: "Open in Files"
         glyph: "folder"
         onTriggered: {
             AppService.openDownloadsFolder();

@@ -10,10 +10,10 @@ DockPopup {
     readonly property bool isRegularApp: !!itemData && !isDownloads && !isTrash
     readonly property var openWindows: itemData?.windows || []
 
-    preferredWidth: Math.max(220, ThemeService.fontSize * (openWindows.length ? 21 : 16))
-    heading: isTrash ? "Корзина" : (itemData?.name || "")
+    preferredWidth: Math.max(220, ThemeService.fontSize * (openWindows.length || !itemKey ? 21 : 16))
+    heading: !itemKey ? "Hidden Apps" : isTrash ? "Trash" : (itemData?.name || "")
     iconName: itemData?.icon || ""
-    summary: isTrash ? (AppService.trashCount ? AppService.trashSizeText : "Пусто")
+    summary: isTrash ? (AppService.trashCount ? AppService.trashSizeText : "Empty")
         : isDownloads ? AppService.downloadsTotalCount.toString() : ""
 
     function openForItem(key) {
@@ -25,11 +25,24 @@ DockPopup {
 
     function openForDock() {
         itemKey = "";
-        isOpen = true;
+        isOpen = ConfigService.locallyHidden.length > 0;
     }
 
     onItemDataChanged: if (isOpen && itemKey && !itemData) close()
     onIsOpenChanged: if (isOpen) windows.positionViewAtBeginning()
+
+    Repeater {
+        model: popup.itemKey ? [] : ConfigService.locallyHidden
+        delegate: MenuAction {
+            required property var modelData
+            label: "Show " + (modelData.name || modelData.id)
+            glyph: "show"
+            onTriggered: {
+                popup.close();
+                ConfigService.restoreApp(modelData.id);
+            }
+        }
+    }
 
     ListView {
         id: windows
@@ -66,7 +79,7 @@ DockPopup {
 
     MenuAction {
         visible: popup.isRegularApp
-        label: popup.openWindows.length ? "Новое окно" : "Открыть"
+        label: popup.openWindows.length ? "New Window" : "Open"
         glyph: popup.openWindows.length ? "new" : "open"
         onTriggered: {
             AppService.launchApp(popup.itemData);
@@ -76,7 +89,7 @@ DockPopup {
 
     MenuAction {
         visible: popup.isRegularApp && !ConfigService.pinsManaged
-        label: popup.itemData?.pinned ? "Открепить из Dock" : "Закрепить в Dock"
+        label: popup.itemData?.pinned ? "Unpin from Dock" : "Pin to Dock"
         glyph: popup.itemData?.pinned ? "unpin" : "pin"
         onTriggered: {
             AppService.togglePin(popup.itemData);
@@ -85,8 +98,18 @@ DockPopup {
     }
 
     MenuAction {
+        visible: popup.isRegularApp
+        label: "Hide from Dock"
+        glyph: "hide"
+        onTriggered: {
+            popup.close();
+            ConfigService.hideApp(popup.itemData);
+        }
+    }
+
+    MenuAction {
         visible: popup.isDownloads || popup.isTrash
-        label: "Открыть папку"
+        label: "Open Folder"
         glyph: "folder"
         onTriggered: {
             if (popup.isTrash) AppService.openTrashFolder();
@@ -96,12 +119,11 @@ DockPopup {
     }
 
     MenuAction {
-        visible: popup.isDownloads || !popup.itemKey
-        label: popup.isDownloads ? "Обновить список" : "Обновить палитру"
+        visible: popup.isDownloads
+        label: "Refresh List"
         glyph: "refresh"
         onTriggered: {
-            if (popup.isDownloads) AppService.refreshDownloads();
-            else ThemeService.reloadTheme();
+            AppService.refreshDownloads();
             popup.close();
         }
     }
@@ -111,8 +133,8 @@ DockPopup {
     MenuAction {
         id: closeAction
         visible: popup.isTrash ? AppService.trashCount > 0 : popup.openWindows.length > 0
-        label: popup.isTrash ? "Очистить корзину"
-            : popup.openWindows.length > 1 ? "Закрыть все окна" : "Закрыть окно"
+        label: popup.isTrash ? "Empty Trash"
+            : popup.openWindows.length > 1 ? "Close All Windows" : "Close Window"
         glyph: popup.isTrash ? "trash" : "quit"
         destructive: true
         onTriggered: {

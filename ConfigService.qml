@@ -105,7 +105,7 @@ Singleton {
     readonly property bool smartHide: flag(values.smartHide, false)
     readonly property bool revealOnEdge: flag(values.revealOnEdge, true)
     readonly property int showDelayMs: integer(values.showDelayMs, 110, 0, 1000)
-    readonly property int hideDelayMs: integer(values.hideDelayMs, 420, 0, 2000)
+    readonly property int hideDelayMs: integer(values.hideDelayMs, 0, 0, 2000)
     readonly property string monitorMode: choice(values.monitorMode, ["primary", "focused", "all", "specific"])
     readonly property string selectedMonitor: stringValue(values.selectedMonitor, "")
     readonly property string fullscreenBehavior: choice(values.fullscreenBehavior, ["hide", "below", "overlay"])
@@ -115,9 +115,36 @@ Singleton {
     // A list in config.json owns the pins, including an explicitly empty list.
     property var localPins: null
     property bool stateDirReady: false
+    readonly property var pendingWrites: new Map()
     readonly property bool pinsManaged: Array.isArray(values.pinnedApps)
     readonly property bool needsDefaultPins: !pinsManaged && localPins === null
     readonly property var pinnedApps: pinsManaged ? normalizePins(values.pinnedApps) : (localPins || [])
+
+    property var locallyHidden: []
+    readonly property var hiddenApps: {
+        const configured = Array.isArray(values.hiddenApps) ? values.hiddenApps : [];
+        return configured.filter(id => typeof id === "string" && id.length)
+            .concat(locallyHidden.map(app => app.id)).map(normalizeAppId);
+    }
+
+    function normalizeAppId(id) {
+        return id.toLowerCase().replace(/\.desktop$/, "");
+    }
+
+    function isAppHidden(id) {
+        return !!id && hiddenApps.includes(normalizeAppId(id));
+    }
+
+    function hideApp(item) {
+        if (!item?.appId || isAppHidden(item.appId)) return;
+        locallyHidden = locallyHidden.concat([{ id: item.appId, name: item.name }]);
+        saveState(hiddenFile, locallyHidden);
+    }
+
+    function restoreApp(id) {
+        locallyHidden = locallyHidden.filter(app => app.id !== id);
+        saveState(hiddenFile, locallyHidden);
+    }
 
     function normalizePins(entries) {
         const pins = [];
@@ -178,7 +205,26 @@ Singleton {
         onSaveFailed: error => console.warn("qs-dock: cannot save pins:", error)
     }
 
+    FileView {
+        id: hiddenFile
+        path: root.stateDir + "/hidden-apps.json"
+        blockLoading: true
+        atomicWrites: true
+        printErrors: false
+        onSaveFailed: error => console.warn("qs-dock: cannot save hidden apps:", error)
+    }
+
     Component.onCompleted: {
+        const hidden = hiddenFile.text();
+        if (hidden) {
+            try {
+                const apps = JSON.parse(hidden);
+                if (Array.isArray(apps))
+                    locallyHidden = apps.filter(app => typeof app?.id === "string" && app.id.length);
+            } catch (error) {
+                console.warn("qs-dock: invalid hidden-apps.json:", error);
+            }
+        }
         const saved = pinFile.text();
         if (saved) {
             try {
@@ -199,9 +245,20 @@ Singleton {
         onExited: exitCode => {
             if (exitCode === 0) {
                 root.stateDirReady = true;
-                pinFile.setText(JSON.stringify(root.localPins));
+                root.pendingWrites.forEach((text, file) => file.setText(text));
+                root.pendingWrites.clear();
             } else
                 console.warn("qs-dock: cannot create", root.stateDir);
+        }
+    }
+
+    function saveState(file, data) {
+        const text = JSON.stringify(data);
+        if (stateDirReady)
+            file.setText(text);
+        else {
+            pendingWrites.set(file, text);
+            mkdirProc.running = true;
         }
     }
 
@@ -209,10 +266,7 @@ Singleton {
         if (pinsManaged || !loaded)
             return;
         localPins = pins;
-        if (stateDirReady)
-            pinFile.setText(JSON.stringify(pins));
-        else
-            mkdirProc.running = true;
+        saveState(pinFile, pins);
     }
 
     function setInitialDefaultPins(entries) {
